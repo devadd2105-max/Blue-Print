@@ -232,7 +232,7 @@ function gearGeo(r, teeth, w) {
 const gFly = G('flywheel');
 mk(cylX({ r:13.2, h:2.2, s:64 }), mat(0x6f7884, { m:0.8 }), 'flywheel', gFly);
 mk(gearGeo(14, 96, 1.8), mat(0x8c96a3, { m:0.8 }), 'ringgear', gFly);
-gFly.position.x = REAR - 2.2;
+gFly.children.forEach(m => m.position.x = REAR - 2.2);   // offset the meshes, not the group (the group is moved by the exploded view)
 const gClutch = G('clutch');
 mk(cylX({ r:10.5, h:.8, s:48 }), mat(0xa0855c, { m:0.2, r:0.8 }), 'clutchdisc', gClutch).position.x = REAR - 4;
 mk(cylX({ r:12, h:1.6, s:48 }), mat(0x7b8592), 'pressureplate', gClutch).position.x = REAR - 5.4;
@@ -436,7 +436,7 @@ const VIEWS = {
   get engine() { return fitBox(boxOf(['block', 'head', 'sump', 'flywheel']), [1, .6, 1]); },
   get cyl1() { return fitBox(cylBounds(0), [1, .35, 1]); },
   get electrical() { return fitBox(boxOf(['battery', 'ecu', 'starter', 'block']), [.25, 1, .9]); },
-  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [-.75, .2, .65]); },
+  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [.55, -.3, .8]); },
   get gearbox() { return fitBox(boxOf(['flywheel', 'clutchdisc', 'gearcase']), [.3, .45, 1]); },
   get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
   get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
