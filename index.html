@@ -16,7 +16,7 @@ h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:v
 </head>
 <body>
 <style>
-#view{position:fixed;inset:0}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #top{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:5;flex-wrap:wrap;justify-content:center}
 #badge{position:fixed;top:10px;left:10px;z-index:5;font-size:11px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;max-width:230px}
 #badge b{color:var(--warm)}
@@ -241,13 +241,14 @@ const bell = mk(new THREE.CylinderGeometry(9, 16, 10, 40, 1, true).rotateZ(Math.
 const gGear = G('gearbox'), GB0 = REAR - 9, GB1 = GB0 - 34;
 mk(new THREE.BoxGeometry(36, 18, 13), mat(ALU, { t:0.75, ds:true, m:0.3 }), 'gearcase', gGear, true).position.set((GB0 + GB1) / 2, -3, 0);
 const inputShaft = mk(cylX({ r:.9, h:14, s:12 }), mat(STEEL), 'inputshaft', gGear); inputShaft.position.x = GB0 + 4;
-const outShaft = mk(cylX({ r:.9, h:30, s:12 }), mat(STEEL), 'outputshaft', gGear); outShaft.position.x = GB1 + 13;
+const outShaft = mk(cylX({ r:.9, h:33, s:12 }), mat(STEEL), 'outputshaft', gGear); outShaft.position.x = GB1 + 14.5;
 const layShaft = new THREE.Group(); layShaft.position.set(0, -6, 0); gGear.add(layShaft);
 mk(cylX({ r:.8, h:32, s:12 }), mat(STEEL), 'layshaft', layShaft).position.x = (GB0 + GB1) / 2;
 const cm = mk(gearGeo(2.4, 16, 1.6), mat(0xb7c0ca), 'inputshaft', gGear); cm.position.x = GB0 - 1.5;
 mk(gearGeo(3.6, 24, 1.6), mat(0xb7c0ca), 'layshaft', layShaft).position.x = GB0 - 1.5;
-const outGears = P.ratios.map((ratio, i) => {
-  const ro = 6 * (ratio / 1.5) / (1 + ratio / 1.5), rl = 6 - ro, x = GB0 - 6 - i * 5.6;
+// 4th (1.0:1) is direct drive: the collar locks the input shaft straight to the output shaft, no gear pair.
+const outGears = P.ratios.map((ratio, i) => ({ ratio, i })).filter(g => g.ratio !== 1).map(({ ratio, i }, k) => {
+  const ro = 6 * (ratio / 1.5) / (1 + ratio / 1.5), rl = 6 - ro, x = GB0 - 9 - k * 6.2;
   const og = mk(gearGeo(ro, Math.round(ro * 7), 1.4), mat(0xb7c0ca), 'gearset', gGear); og.position.x = x;
   og.userData.ratio = ratio; og.userData.idx = i;
   mk(gearGeo(rl, Math.round(rl * 7), 1.4), mat(0xb7c0ca), 'gearset', layShaft).position.x = x;
@@ -366,7 +367,7 @@ function pose() {
     if (S.mode === 'off' || S.explode > .05) op = 0;
     if (S.focus >= 0 && S.focus !== i) op *= .25;
     gm.color.setHex(col); gm.opacity = op;
-    plugs[i].material.opacity = (fires && (c > 348 && c < 366)) ? 1 : 0;
+    plugs[i].material.opacity = (fires && (c > 345 && c < 363)) ? 1 : 0;
     valvesI[i].position.y = DECK - .4 - lift(c, VT.iOpen, VT.iClose);
     valvesE[i].position.y = DECK - .4 - lift(c, VT.eOpen, VT.eClose);
     cams[0].lobes[i].rotation.x = -((c - (VT.iOpen + VT.iClose) / 2) / 2) * DEG;
@@ -378,7 +379,8 @@ function pose() {
   inputShaft.rotation.x = cA; cm.rotation.x = cA; layShaft.rotation.x = -cA / 1.5;
   outGears.forEach(g => { g.rotation.x = cA / g.userData.ratio; g.material.emissive.setHex(g.userData.idx === S.gear ? 0x1b4f7a : 0); });
   outShaft.rotation.x = S.ang.out * DEG;
-  if (S.gear >= 0) { collar.visible = true; collar.position.x = outGears[S.gear].position.x + (S.gear % 2 ? -1.6 : 1.6); }
+  if (S.gear >= 0) { const og = outGears.find(g => g.userData.idx === S.gear);
+    collar.visible = true; collar.position.x = og ? og.position.x + 1.7 : GB0 - 3.9; }
   else collar.visible = false;
   propSpin.rotation.x = -S.ang.out * DEG; pinion.rotation.x = S.ang.out * DEG; ringG.rotation.z = -S.ang.wheel * DEG;
   wheels.forEach(w => w.spin.rotation.z = -S.ang.wheel * DEG);
@@ -412,10 +414,29 @@ applyXray();
 /* ---------- CAMERA FLIGHTS ---------- */
 let fly = null;
 function flyTo(pos, tgt) { fly = { p0:camera.position.clone(), t0:controls.target.clone(), p1:new THREE.Vector3(...pos), t1:new THREE.Vector3(...tgt), k:0 }; }
+const PANEL = () => innerWidth > 820 ? { l:350, b:120 } : { l:0, b:150 + Math.round(innerHeight * .38) };
+function fitBox(box, dir) {
+  const c = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius;
+  const pn = PANEL(), w = innerWidth, h = innerHeight, t = Math.tan(camera.fov * DEG / 2);
+  const fh = Math.max(.3, (h - pn.b - 20) / h), fw = Math.max(.3, (w - pn.l - 20) / w);
+  const d = r / (t * Math.min(fh, camera.aspect * fw)) * 1.08;
+  const n = new THREE.Vector3(...dir).normalize();
+  return [c.clone().addScaledVector(n, d).toArray(), c.toArray()];
+}
+function boxOf(keys) {
+  const b = new THREE.Box3(), saved = S.explode; S.explode = 0; pose(); scene.updateMatrixWorld(true);
+  keys.forEach(k => (parts[k] || []).forEach(m => b.expandByObject(m)));
+  S.explode = saved; return b;
+}
+const cylBounds = i => new THREE.Box3(new THREE.Vector3(CYL_X[i] - 6, -6, -9), new THREE.Vector3(CYL_X[i] + 6, DECK + 11, 9));
 const VIEWS = {
-  engine:[[48, 34, 62], [-2, 8, 0]], cyl1:[[34, 26, 30], [13.8, 18, 0]], electrical:[[40, 46, 10], [0, 0, -6]],
-  starter:[[-6, -6, 40], [-20, -6, 6]], gearbox:[[-10, 22, 46], [-40, -2, 0]],
-  drivetrain:[[90, 180, 300], [-110, -10, 0]], car:[[160, 140, 330], [-110, 0, 0]], diff:[[-200, 30, 60], [-252, -14, 0]],
+  get engine() { return fitBox(boxOf(['block', 'head', 'sump', 'flywheel']), [1, .6, 1]); },
+  get cyl1() { return fitBox(cylBounds(0), [1, .35, 1]); },
+  get electrical() { return fitBox(boxOf(['battery', 'ecu', 'starter', 'block']), [.25, 1, .9]); },
+  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [-.15, -.05, 1]); },
+  get gearbox() { return fitBox(boxOf(['flywheel', 'clutchdisc', 'gearcase']), [.3, .45, 1]); },
+  get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
+  get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
 };
 
 /* ---------- PICKING ---------- */
@@ -479,7 +500,8 @@ document.getElementById('bBody').onclick = e => { gBody.visible = !gBody.visible
 document.getElementById('bReset').onclick = () => flyTo(...VIEWS.engine);
 
 /* ---------- LOOP ---------- */
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight, pn = PANEL(); renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.setViewOffset(w, h, -pn.l / 2, pn.b / 2, w, h); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const clock = new THREE.Clock(); let tt = 0, curT = 0;
 renderer.setAnimationLoop(() => {
@@ -510,7 +532,7 @@ const INFO = {
   rings: I('Engine', 'Piston rings', 'Spring rings in grooves around the piston.', 'The top rings seal combustion pressure; the lower oil ring scrapes oil back down the bore.', 'Piston, bore'),
   conrod: I('Engine', 'Connecting rod', 'Links each piston to its crankpin.', 'The small end swings back and forth on the gudgeon pin; the big end rotates with the crankpin. Watch the angle change through the cycle.', 'Piston, crankshaft'),
   chamber: I('Engine', 'Combustion chamber (gas)', 'The coloured volume shows the gas above the piston: blue intake charge, violet compressed mixture, orange burning gas, grey exhaust.', 'At TDC the gas is squeezed into about one tenth of its volume at BDC: the 10:1 compression ratio.', 'Piston, valves, spark plug'),
-  sparkplug: I('Ignition', 'Spark plug', 'Creates the spark that ignites the compressed air-fuel mixture in a petrol engine.', 'It fires slightly before TDC (here ~10° BTDC) because the flame takes time to spread; peak pressure then arrives just after TDC.', 'Ignition coil, ECU, combustion chamber'),
+  sparkplug: I('Ignition', 'Spark plug', 'Creates the spark that ignites the compressed air-fuel mixture in a petrol engine.', 'It fires before TDC (here 15° BTDC, typical at idle; the ECU advances it further at higher rpm) because the flame takes time to spread; peak pressure then arrives just after TDC.', 'Ignition coil, ECU, combustion chamber'),
   intakevalve: I('Valvetrain', 'Intake valve', 'Opens to let air-fuel mixture into the cylinder.', 'Here it opens about 10° before TDC and closes about 40° after BDC, using the momentum of the incoming air to fill the cylinder.', 'Intake camshaft, valve spring'),
   exhaustvalve: I('Valvetrain', 'Exhaust valve', 'Opens to let burnt gas leave the cylinder.', 'Opens about 40° before BDC on the power stroke and closes just after TDC. The short time both valves are open is called overlap.', 'Exhaust camshaft, valve spring'),
   valvespring: I('Valvetrain', 'Valve spring', 'Closes the valve again after the cam lobe passes.', 'It must be stiff enough that the valve follows the cam at high rpm without “floating”.', 'Valves, camshaft'),
@@ -524,7 +546,7 @@ const INFO = {
   gearcase: I('Transmission', 'Gearbox casing', 'Holds the shafts, bearings and gear oil of the manual gearbox.', null, 'Bell housing, propshaft'),
   inputshaft: I('Transmission', 'Input shaft', 'Driven by the clutch disc. Its gear constantly drives the layshaft.', 'Constant-mesh ratio here: 24 teeth ÷ 16 teeth = 1.5:1 (illustrative).', 'Clutch disc, layshaft'),
   layshaft: I('Transmission', 'Layshaft', 'A shaft carrying one gear for each ratio, all fixed to it.', 'It turns whenever the clutch is engaged, even in neutral, which is why every output gear keeps spinning.', 'Input shaft, output gears'),
-  gearset: I('Transmission', 'Gear pairs', 'Five pairs, always in mesh. The output gears spin freely on the output shaft until one is locked.', 'The lit gear is the one locked to the output shaft. Overall ratios: 3.6, 2.1, 1.4, 1.0, 0.8:1 (illustrative).', 'Layshaft, selector, output shaft'),
+  gearset: I('Transmission', 'Gear pairs', 'Pairs for 1st, 2nd, 3rd and 5th, always in mesh. The output gears spin freely on the output shaft until one is locked to it.', 'The lit gear is the one locked to the output shaft. 4th (1.0:1) has no pair: it is direct drive, with the collar locking the input shaft straight to the output shaft. Overall ratios: 3.6, 2.1, 1.4, 1.0, 0.8:1 (illustrative).', 'Layshaft, selector, output shaft'),
   selector: I('Transmission', 'Selector / synchro collar', 'Slides along the output shaft to lock one free-spinning gear to it.', 'A synchroniser cone matches the speeds first, so the dog teeth can engage without grinding.', 'Gear lever, output gears'),
   outputshaft: I('Transmission', 'Output shaft', 'Turns at engine speed ÷ selected gear ratio and drives the propshaft.', null, 'Selected gear, propshaft'),
   propshaft: I('Drivetrain', 'Propeller shaft', 'Carries drive from the gearbox at the front to the rear axle.', 'It turns at gearbox output speed, so it is still faster than the wheels until the differential reduces it.', 'Gearbox, U-joints, differential pinion'),
@@ -537,8 +559,8 @@ const INFO = {
   tyre: I('Chassis', 'Tyre', 'The only contact with the road: four patches roughly the size of a hand.', 'Road speed = wheel rpm × tyre circumference. This reference tyre is about 630 mm across.', 'Wheel, road'),
   wheel: I('Chassis', 'Wheel', 'Carries the tyre and bolts to the hub.', null, 'Tyre, hub, brakes'),
   brakedisc: I('Chassis', 'Brake disc', 'A rotor clamped by the caliper’s pads to slow the wheel.', 'Brakes turn kinetic energy into heat; the discs can glow above 500 °C under heavy braking.', 'Caliper, wheel hub'),
-  battery: I('Electrical', '12 V battery', 'Stores chemical energy to run the starter and electronics while the engine is off.', 'A healthy battery reads about 12.6 V at rest and stays above about 10 V while cranking.', 'Starter, ECU, alternator'),
-  starter: I('Starting', 'Starter motor', 'A powerful DC motor that spins the engine until combustion takes over.', 'It can draw 150–250 A for a few seconds, which is why the cables are so thick.', 'Battery, solenoid, ring gear'),
+  battery: I('Electrical', '12 V battery', 'Stores chemical energy to run the starter and electronics while the engine is off.', 'A healthy battery reads about 12.6 V at rest and should not fall below about 9.6 V while cranking.', 'Starter, ECU, alternator'),
+  starter: I('Starting', 'Starter motor', 'A powerful DC motor that spins the engine until combustion takes over.', 'A four-cylinder starter typically draws roughly 100–250 A while cranking (more for an instant at switch-on), which is why the cables are so thick.', 'Battery, solenoid, ring gear'),
   solenoid: I('Starting', 'Starter solenoid', 'An electromagnetic switch. Turning the key energises it.', 'It does two jobs at once: pushes the pinion into the ring gear and closes the heavy contacts that power the motor.', 'Ignition switch, starter'),
   starterpinion: I('Starting', 'Starter pinion', 'The small gear that briefly meshes with the flywheel ring gear.', 'A one-way clutch lets it disengage once the engine starts, so the engine can’t over-spin the starter.', 'Ring gear, starter'),
   ecu: I('Electronics', 'Engine control unit (ECU)', 'The engine’s computer.', 'It reads crank position, air flow, temperature and oxygen sensors, then decides exactly when to inject fuel and fire each spark plug.', 'Sensors, injectors, coils'),
@@ -559,7 +581,7 @@ const setSpeed = v => { S.speed = v; speedSel.value = String(v); };
 const STAGES = [
   { t:'1 · Ignition', obj:'Trace how electrical energy reaches the starter.', view:'electrical',
     hl:['battery', 'cable', 'solenoid', 'starter', 'ecu', 'harness'],
-    body:'Before anything moves, the engine needs energy from outside itself. The <b>12 V battery</b> supplies it. Turning the key wakes the <b>ECU</b> and energises the <b>starter solenoid</b>. The solenoid is a relay: a small current through its coil closes contacts carrying 150–250 A to the starter motor.',
+    body:'Before anything moves, the engine needs energy from outside itself. The <b>12 V battery</b> supplies it. Turning the key wakes the <b>ECU</b> and energises the <b>starter solenoid</b>. The solenoid is a relay: a small current through its coil closes heavy contacts that carry roughly 100–250 A to the starter motor.',
     act:'Press <b>Turn key</b> and watch current flow from the battery’s positive terminal to the solenoid.',
     ctrl:`<button id="key">🔑 Turn key</button>`, setup:() => { base({ mode:'off', keyOn:false }); },
     bind:() => document.getElementById('key').onclick = e => { S.keyOn = true; e.target.textContent = 'Key at START: solenoid energised'; e.target.classList.add('on'); },
@@ -588,8 +610,8 @@ const STAGES = [
       'Thermal efficiency of the ideal Otto cycle is 1 − 1/CR^(γ−1). At 10:1 that is about 60% in theory; real engines reach roughly 30–40%.'] },
   { t:'5 · Power', obj:'See combustion push the crankshaft round.', view:'cyl1',
     hl:['sparkplug', 'piston', 'conrod', 'crankshaft', 'chamber'],
-    body:'About <b>10° before TDC</b>, the ECU fires the <b>spark plug</b>. The flame front takes a few milliseconds to spread, so peak pressure lands just <i>after</i> TDC, where the con-rod has leverage on the crank. The hot gas forces the piston down. This is the only stroke that makes power; the flywheel’s momentum carries the engine through the other three.',
-    act:'Scrub across 340°–400° to catch the spark, then let the power stroke run.',
+    body:'About <b>15° before TDC</b> (at idle), the ECU fires the <b>spark plug</b>. The flame front takes a few milliseconds to spread, so peak pressure lands just <i>after</i> TDC, where the con-rod has leverage on the crank. The hot gas forces the piston down. This is the only stroke that makes power; the flywheel’s momentum carries the engine through the other three.',
+    act:'Scrub across 340°–400° to catch the spark at 345°, then let the power stroke run.',
     setup:() => { base({ playing:false }); jumpTo(330); setSpeed(.15); },
     q:['Why is the spark fired before the piston reaches TDC?', ['To reduce exhaust temperature', 'Combustion takes time, so starting early puts peak pressure just after TDC', 'To help the starter motor'], 1,
       'If the spark came at TDC, peak pressure would arrive late, when the piston is already moving away, wasting energy. Too early, and pressure fights the rising piston (knock).'] },
@@ -602,7 +624,7 @@ const STAGES = [
       '720° per cycle ÷ 4 cylinders = 180°. That is why crankpins 1 & 4 and 2 & 3 are paired 180° apart.'] },
   { t:'7 · Transmission', obj:'See how gears trade speed for torque.', view:'gearbox',
     hl:['clutchdisc', 'pressureplate', 'inputshaft', 'layshaft', 'gearset', 'selector', 'outputshaft'],
-    body:'The <b>clutch</b> connects the engine to the gearbox. Inside, the <b>layshaft</b> drives five pairs of gears that are <i>always</i> in mesh. Selecting a gear slides a <b>collar</b> that locks one of them to the output shaft. 1st gear (3.6:1) turns the output slowly with high torque; 5th (0.8:1) turns it faster than the engine.',
+    body:'The <b>clutch</b> connects the engine to the gearbox. Inside, the <b>layshaft</b> drives gear pairs that are <i>always</i> in mesh. Selecting a gear slides a <b>collar</b> that locks one of them to the output shaft. 4th is <b>direct drive</b>: the collar joins the input and output shafts, so no gear pair is used. 1st gear (3.6:1) turns the output slowly with high torque; 5th (0.8:1) turns it faster than the engine.',
     act:'Pick a gear and watch the output shaft speed change. Then lower the clutch slider: the engine keeps turning but drive stops.',
     ctrl:`<div style="display:flex;gap:4px;flex-wrap:wrap" id="gears"></div>
       <label style="display:block;margin-top:10px;font-size:12px">Clutch engagement <span id="cv">100%</span><input id="clutch" type="range" min="0" max="1" step=".01" value="1" style="width:100%"></label>`,
@@ -636,7 +658,7 @@ const FAULTS = [
     read:[['Battery at rest', '11.7 V', 1], ['Battery while cranking', '8.6 V', 1], ['Cranking speed', '60 rpm', 1], ['Fuel rail pressure', '3.5 bar (normal)'], ['Spark at plugs', 'present but weak'], ['Starter current', '140 A']],
     inspect:['battery', 'cable', 'starter'],
     opts:['Discharged / weak battery', 'Failed fuel pump', 'Snapped timing chain', 'Worn clutch'], ans:0,
-    why:'A healthy battery shows about 12.6 V at rest and stays above about 10 V while cranking. 11.7 V falling to 8.6 V means it can’t deliver the current, so cranking is too slow to start. Fuel pressure is normal (not the pump), and a snapped chain would make the engine spin <i>fast</i> with no compression.' },
+    why:'A healthy battery shows about 12.6 V at rest and should stay above about 9.6 V while cranking. 11.7 V (below the ≈11.9 V that counts as fully discharged) falling to 8.6 V means it can’t deliver the current, so cranking is too slow to start. Fuel pressure is normal (not the pump), and a snapped chain would make the engine spin <i>fast</i> with no compression.' },
   { t:'Rough idle and shaking', sym:'The engine starts but shakes at idle, feels down on power and the check-engine light flashes.',
     setup:() => { base({ focus:-1 }); S.misfire = 2; setSpeed(.4); flyTo(...VIEWS.engine); setHighlight([]); },
     read:[['Misfire count cyl 1 / 2 / 3 / 4', '0 / 0 / 52 / 0', 1], ['Compression (all cylinders)', '12–12.5 bar (even)'], ['Cyl 3 exhaust runner temp', '140 °C (others ≈ 400 °C)', 1], ['Fuel trims', 'normal'], ['Battery', '14.2 V (charging)']],
