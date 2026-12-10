@@ -39,6 +39,7 @@ h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:v
 .q{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px}.q p{margin:0 0 8px;font-weight:600}
 .q button{display:block;width:100%;text-align:left;margin:4px 0}.q button.right{border-color:var(--good);color:var(--good)}.q button.wrong{border-color:var(--bad);color:var(--bad)}
 .fb{font-size:12px;margin-top:6px;color:var(--mute)}
+.q button:disabled{opacity:.4;cursor:default}button:disabled{opacity:.4;cursor:default}
 .nav{display:flex;justify-content:space-between;margin-top:14px}
 .act{margin-top:10px;padding:8px 10px;background:#0f1a28;border-left:3px solid var(--warm);font-size:13px}
 .read{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:12px;margin:8px 0;padding:8px;background:#0f141c;border-radius:6px}.read span:nth-child(even){font-family:var(--mono);text-align:right}
@@ -90,13 +91,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
    Units: 1 scene unit = 10 mm. Bore 80 mm, stroke 86 mm (crank radius 43 mm),
    con-rod 140 mm centre-to-centre, CR 10:1, firing order 1-3-4-2. */
 const P = { bore:8.0, r:4.3, l:14.0, pitch:9.2, cr:10, rpmIdle:800, rpmDrive:2500,
-  ratios:[3.6,2.1,1.4,1.0,0.8], final:3.9, tyreR:31 };
+  ratios:[3.6,2.1,1.4,1.0,0.8], final:3.9, tyreR:31.5 };
 const CYL_X = [13.8, 4.6, -4.6, -13.8];          // cylinder 1 at the front (+X)
 const THROW = [0, 180, 180, 0];                   // crankpin phase per cylinder
 const CYCLE_OFF = [0, 540, 180, 360];             // 1-3-4-2 firing, 180° apart
 const PIN_TDC = P.r + P.l;                        // gudgeon-pin height at TDC
 const CROWN = 2.6;                                // pin -> crown
-const DECK = PIN_TDC + CROWN + 0.96;              // underside of cylinder head (clearance)
+const DECK = PIN_TDC + CROWN + 2 * P.r / (P.cr - 1); // head face: clearance height = stroke/(CR-1) gives exactly 10:1
 
 /* ---------- RENDERER / SCENE ---------- */
 const canvas = document.getElementById('view');
@@ -105,7 +106,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0e13);
-scene.fog = new THREE.Fog(0x0b0e13, 300, 900);
+scene.fog = new THREE.Fog(0x0b0e13, 900, 3000);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -315,7 +316,7 @@ const currentCurve = new THREE.CatmullRomCurve3([[42, 19, -42], [40, 24, -20], [
 /* ---------- BLUEPRINT BODY & GROUND ---------- */
 const gBody = G('body'); gBody.visible = false;
 const edges = (w, h, d, x, y, z) => {
-  const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), new THREE.LineBasicMaterial({ color:0x4fb3ff, transparent:true, opacity:.45 }));
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), new THREE.LineBasicMaterial({ color:0x7cc8ff, transparent:true, opacity:.85 }));
   l.position.set(x, y, z); gBody.add(l);
 };
 edges(410, 72, 172, FRONT_AXLE - 120, -3, 0); edges(195, 60, 150, -135, 63, 0);
@@ -433,7 +434,7 @@ const VIEWS = {
   get engine() { return fitBox(boxOf(['block', 'head', 'sump', 'flywheel']), [1, .6, 1]); },
   get cyl1() { return fitBox(cylBounds(0), [1, .35, 1]); },
   get electrical() { return fitBox(boxOf(['battery', 'ecu', 'starter', 'block']), [.25, 1, .9]); },
-  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [-.15, -.05, 1]); },
+  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [-.75, .2, .65]); },
   get gearbox() { return fitBox(boxOf(['flywheel', 'clutchdisc', 'gearcase']), [.3, .45, 1]); },
   get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
   get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
@@ -573,7 +574,8 @@ function jumpTo(a) { let d = a - S.a; if (d > 360) d -= 720; if (d < -360) d += 
 function clearFaults() { Object.assign(S, { weakBattery:false, misfire:-1, slipFault:false, moving:false }); }
 function base(o) {
   clearFaults();
-  Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1 }, o);
+  const { elec = false, ...rest } = o || {}; gElec.visible = elec;
+  Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1 }, rest);
   bPlay.textContent = S.playing ? '❚❚' : '▶'; bRev.textContent = '◀';
   cylBtns.forEach(x => x.classList.toggle('on', +x.dataset.i === S.focus));
 }
@@ -583,7 +585,7 @@ const STAGES = [
     hl:['battery', 'cable', 'solenoid', 'starter', 'ecu', 'harness'],
     body:'Before anything moves, the engine needs energy from outside itself. The <b>12 V battery</b> supplies it. Turning the key wakes the <b>ECU</b> and energises the <b>starter solenoid</b>. The solenoid is a relay: a small current through its coil closes heavy contacts that carry roughly 100–250 A to the starter motor.',
     act:'Press <b>Turn key</b> and watch current flow from the battery’s positive terminal to the solenoid.',
-    ctrl:`<button id="key">🔑 Turn key</button>`, setup:() => { base({ mode:'off', keyOn:false }); },
+    ctrl:`<button id="key">🔑 Turn key</button>`, setup:() => { base({ mode:'off', keyOn:false, elec:true }); },
     bind:() => document.getElementById('key').onclick = e => { S.keyOn = true; e.target.textContent = 'Key at START: solenoid energised'; e.target.classList.add('on'); },
     q:['Why does the starter need such thick cables?', ['It runs at very high voltage', 'It draws a very large current, so thin wire would overheat and drop voltage', 'Thick cables reduce electrical noise for the ECU'], 1,
       'Power = V × I. At only 12 V, the starter needs hundreds of amps to produce enough power, and resistance losses grow with I².'] },
@@ -591,7 +593,7 @@ const STAGES = [
     hl:['starter', 'starterpinion', 'ringgear', 'flywheel', 'crankshaft'],
     body:'The solenoid pushes the <b>starter pinion</b> forward into the flywheel’s <b>ring gear</b>. With about 10 starter turns per engine turn, the motor gets a big torque multiplication and can spin the crankshaft at roughly 200 rpm. The pistons now move, but nothing burns yet.',
     act:'Look at the pinion meshing with the ring gear. Use the timeline to slow it down or step backwards.',
-    setup:() => { base({ mode:'crank', focus:-1 }); setSpeed(.4); },
+    setup:() => { base({ mode:'crank', focus:-1, elec:true }); setSpeed(.4); },
     q:['Why can a small starter turn the whole engine?', ['The ring gear is far larger than the pinion, multiplying torque', 'The battery voltage is boosted to 48 V', 'The pistons are disconnected during starting'], 0,
       'Torque scales with the gear ratio: a 14 mm-radius pinion driving a 140 mm-radius ring gear multiplies torque about 10 times (minus losses).'] },
   { t:'3 · Intake', obj:'Follow one cylinder as it breathes in.', view:'cyl1',
@@ -654,7 +656,7 @@ const STAGES = [
 /* ---------- FAULT LAB: deterministic teaching scenarios ---------- */
 const FAULTS = [
   { t:'No start: slow cranking', sym:'The driver turns the key. The engine turns over very slowly, the dash lights dim, and it never fires.',
-    setup:() => { base({ mode:'crank', focus:-1 }); S.weakBattery = true; setSpeed(.4); flyTo(...VIEWS.starter); setHighlight([]); },
+    setup:() => { base({ mode:'crank', focus:-1, elec:true }); S.weakBattery = true; setSpeed(.4); flyTo(...VIEWS.starter); setHighlight([]); },
     read:[['Battery at rest', '11.7 V', 1], ['Battery while cranking', '8.6 V', 1], ['Cranking speed', '60 rpm', 1], ['Fuel rail pressure', '3.5 bar (normal)'], ['Spark at plugs', 'present but weak'], ['Starter current', '140 A']],
     inspect:['battery', 'cable', 'starter'],
     opts:['Discharged / weak battery', 'Failed fuel pump', 'Snapped timing chain', 'Worn clutch'], ans:0,
@@ -689,7 +691,9 @@ function quizHTML(id, q) {
 function bindQuiz(id, ans, why, award) {
   const box = document.getElementById(id); let tried = false;
   box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (box.dataset.solved) return;
     const ok = +b.dataset.k === ans;
+    if (ok) { box.dataset.solved = 1; box.querySelectorAll('button').forEach(x => x.disabled = x !== b); }
     b.classList.add(ok ? 'right' : 'wrong');
     box.querySelector('.fb').innerHTML = (ok ? '<b style="color:var(--good)">Correct.</b> ' : '<b style="color:var(--bad)">Not quite.</b> ') + why;
     if (ok && !tried && !prog.done[award]) { prog.done[award] = 1; prog.xp += 10; save(); xpLine(); }
