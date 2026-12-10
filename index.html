@@ -22,7 +22,7 @@ h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:v
 #badge b{color:var(--warm)}
 </style>
 <canvas id="view"></canvas>
-<div id="badge"><b>Conceptual reference vehicle.</b> An original luxury-saloon design, not a real manufacturer's car. Geometry is illustrative; motion and figures follow real engineering relationships. <span class="mono">Bore 80 · Stroke 86 · CR 10:1 · Firing 1-3-4-2 · Wheelbase 3.1 m</span></div>
+<div id="badge"><b>Conceptual reference vehicle.</b> Original design, not a real car. Motion follows real geometry. <span class="mono">CR 10:1 · Firing 1-3-4-2 · Wheelbase 3.1 m</span></div>
 <div id="top">
   <button id="bXray" class="on">X-ray</button>
   <button id="bExplode">Exploded</button>
@@ -339,7 +339,7 @@ const tube = (pts, r, col, key, parent, o = {}) =>
   mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V3(...p))), pts.length * 20, r, 8), mat(col, o), key, parent);
 const bar = (a, b, r, col, key, parent, o = {}) => { const m = mk(linkGeo(r), mat(col, o), key, parent); link(m, V3(...a), V3(...b)); return m; };
 const gBody = G('body'), gInt = G('interior'), gCool = G('cooling'), gExh = G('exhaust'), gFuel = G('fuel'),
-  gSteer = G('steering'), gBrake = G('brakes'), gSusp = G('suspension'), gUns = G('unsprung'), gDyn = G('dynamic');
+  gSteer = G('steering'), gBrake = G('brakes'), gSusp = G('suspension'), gUns = G('unsprung'), gDyn = G('dynamic'), gCabin = G('cabin');
 const R_AX = REAR_AXLE;
 
 /* body: two extruded profiles (lower body + glasshouse). Bevel adds 7 units all round, so arch radius 44 → 37 */
@@ -374,11 +374,11 @@ mk(new THREE.BoxGeometry(3, 10, 76), mat(0x14181e, { m:.5, r:.6 }), 'grille', gB
 /* interior */
 const SEAT = 0x4a3b33;
 function seat(x, z, w) {
-  mk(new THREE.BoxGeometry(32, 8, w), mat(SEAT, { m:0, r:.8 }), 'seat', gInt).position.set(x, 3, z);
-  const b = mk(new THREE.BoxGeometry(8, 50, w), mat(SEAT, { m:0, r:.8 }), 'seat', gInt); b.position.set(x - 19, 28, z); b.rotation.z = .2;
+  mk(new THREE.BoxGeometry(32, 8, w), mat(SEAT, { m:0, r:.8 }), 'seat', gCabin).position.set(x, 3, z);
+  const b = mk(new THREE.BoxGeometry(8, 50, w), mat(SEAT, { m:0, r:.8 }), 'seat', gCabin); b.position.set(x - 19, 28, z); b.rotation.z = .2;
 }
 seat(-118, 40, 48); seat(-118, -40, 48); seat(-212, 0, 150);
-mk(new THREE.BoxGeometry(18, 14, 176), mat(0x2a2f37, { t:.7, ds:true, m:.2, r:.7 }), 'dashboard', gInt, true).position.set(-50, 38, 0);
+mk(new THREE.BoxGeometry(18, 14, 176), mat(0x2a2f37, { t:.7, ds:true, m:.2, r:.7 }), 'dashboard', gCabin, true).position.set(-50, 38, 0);
 const pedals = {};
 [['clutchpedal', 26], ['brakepedal', 36], ['throttle', 46]].forEach(([k, z]) => {
   const g = new THREE.Group(); g.position.set(-30, 20, z); gInt.add(g);
@@ -528,13 +528,13 @@ const fExh = flow([[0, DECK + 1, 13], [-3, DECK - 9, 17], [-6, -2, 18], [-14, -1
 const fFuel = flow([...FUEL_PATH.slice(0, 4), ...FUEL_PATH2, [-17, DECK + 5, -13]], 30, 0xffd166, gFuel, false, .6);
 
 /* visibility of systems */
-const SYS = { int:gInt, cool:gCool, exh:gExh, fuel:gFuel, steer:gSteer, brake:gBrake, susp:gSusp };
-const SPRUNG = [gBlock, gHead, gSump, gCrank, gPist, gRods, gValve, gFly, gClutch, gGear, gElec, gBody, gInt, gCool, gExh, gFuel, gSteer, gBrake, gSusp];
+const SYS = { cabin:gCabin, int:gInt, cool:gCool, exh:gExh, fuel:gFuel, steer:gSteer, brake:gBrake, susp:gSusp };
+const SPRUNG = [gBlock, gHead, gSump, gCrank, gPist, gRods, gValve, gFly, gClutch, gGear, gElec, gBody, gCabin, gInt, gCool, gExh, gFuel, gSteer, gBrake, gSusp];
 function applyVis() {
   const all = S.bodyBtn;
   gElec.visible = S.elec || all;
   for (const k in SYS) SYS[k].visible = all || S.show.includes(k);
-  gUns.visible = gSusp.visible;
+  gUns.visible = gSusp.visible; if (S.bodyOn) gCabin.visible = true;
   gBody.visible = all || S.bodyOn;
   const chassis = ['susp', 'steer', 'brake'].some(k => S.show.includes(k));
   wheels.forEach(w => w.g.visible = S.wheelsOn || all || chassis || S.bodyOn);
@@ -727,7 +727,7 @@ const VIEWS = {
   get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
   get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
   get fuel() { return fitBox(boxOf(['fueltank', 'fuelline', 'fuelrail']), [.35, .9, -1]); },
-  get cooling() { return fitBox(boxOf(['radiator', 'hose', 'waterpump', 'head', 'block']), [1, .8, -.7]); },
+  get cooling() { return fitBox(boxOf(['radiator', 'hose', 'waterpump', 'head', 'block']), [.7, 1, -1]); },
   get exhaust() { return fitBox(boxOf(['exhmanifold', 'cat', 'muffler', 'tailpipe']), [.3, .7, 1]); },
   get steering() { const b = boxOf(['rack', 'steeringwheel', 'column', 'knuckle']); wheels.slice(0, 2).forEach(w => b.expandByObject(w.g)); return fitBox(b, [.9, 1.3, .35]); },
   get brakes() { return fitBox(boxOf(['booster', 'mastercyl', 'brakeline', 'caliper', 'brakepedal']), [.4, .9, 1]); },
@@ -1053,9 +1053,9 @@ const STAGES = [
     q:['In a left turn, which front wheel turns through the larger angle?', ['The right one, because it is on the outside', 'The left one, because it follows the tighter circle', 'Both turn exactly the same amount'], 1,
       'The inside wheel follows a smaller circle around the turning centre, so it needs a larger angle. At full lock here: about 38° inside versus 30° outside.'] },
   { t:'13 · Braking', obj:'See how a light push on the pedal stops a 2-tonne car.', view:'brakes',
-    hl:['brakepedal', 'booster', 'mastercyl', 'brakeline', 'caliper', 'brakedisc'],
+    hl:['brakepedal', 'booster', 'mastercyl'],
     body:'The <b>brake pedal</b> is a 4:1 lever pushing on the vacuum <b>booster</b>, which adds about 3 times more force, then on the <b>master cylinder</b>. Brake fluid hardly compresses, so that pressure reaches every <b>caliper</b> equally through the <b>brake lines</b> (Pascal’s principle). Each caliper piston has a much larger area than the master cylinder’s, so it clamps the pads on the disc with many times the force. Friction turns the car’s kinetic energy into heat. There are two independent circuits (front and rear here), so one leak can’t take away all the braking.',
-    act:'Move the pedal force slider and watch the pressure, clamping force and deceleration. Beyond about 0.95 g the tyres can’t grip any harder, and ABS takes over.',
+    act:'Move the pedal force slider: the brake lines and calipers glow with pressure. Watch the clamping force and deceleration. Beyond about 0.95 g the tyres can’t grip any harder, and ABS takes over.',
     ctrl:`<label style="display:block;font-size:12px">Pedal force: <span id="pfv">0 N</span><input id="pf" type="range" min="0" max="500" step="10" value="0" style="width:100%"></label><div class="read" id="live"></div>`,
     setup:() => { base({ show:['brake', 'int'], focus:-1 }); setSpeed(.4); },
     bind:() => { const pf = document.getElementById('pf'); pf.oninput = () => { S.brakeF = +pf.value; } },
