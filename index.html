@@ -713,6 +713,8 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   tab === 'journey' ? renderStage() : renderLab();
 });
 renderStage();
+window.__lab = { THREE, S, P, scene, camera, controls, parts, pistons, rods, crankPins, valvesI, valvesE, gas, plugs, outGears, cams, wheels,
+  advance, jumpTo, pose, cycleOf, pistonPin, STAGES, FAULTS, INFO, VIEWS, flyTo, renderer, CYL_X, DECK, CROWN };
 </script>
 </body>
 </html>
