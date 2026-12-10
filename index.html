@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ignition to Motion — Interactive Engine Lab</title>
-<meta name="claude:search" content="An interactive 3D automotive engineering lab showing a four-cylinder petrol engine and drivetrain whose motion is calculated from real crank geometry. Users scrub a crank-angle timeline, follow an eight-stage Ignition to Motion lesson with knowledge checks, explode or x-ray the model, and solve fault-diagnosis challenges. Dark technical workstation look, like engineering software or a virtual car cutaway.">
+<title>Blue-Print — Interactive Car Engineering Lab</title>
+<meta name="claude:search" content="An interactive 3D automotive engineering lab showing a complete see-through luxury saloon: four-cylinder engine, gearbox, rear-wheel drive, steering, brakes, suspension, cooling, exhaust and fuel systems, with motion calculated from real geometry. Users scrub a crank-angle timeline, follow a fourteen-stage lesson with knowledge checks and live calculations, explode or x-ray the model, and solve fault-diagnosis challenges. Dark technical workstation look, like engineering software or a virtual car cutaway.">
 <style>
 :root{--bg:#0b0e13;--panel:#121722ee;--line:#243042;--text:#dbe3ee;--mute:#8594a8;--acc:#4fb3ff;--warm:#ffa94d;--good:#5ad19a;--bad:#ff6b6b;--font:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--font);overflow:hidden}
@@ -22,7 +22,7 @@ h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:v
 #badge b{color:var(--warm)}
 </style>
 <canvas id="view"></canvas>
-<div id="badge"><b>Conceptual reference vehicle.</b> Not a real manufacturer's car. Geometry is illustrative; motion follows real crank-slider kinematics. <span class="mono">Bore 80 · Stroke 86 · Rod 140 mm · CR 10:1 · Firing 1-3-4-2</span></div>
+<div id="badge"><b>Conceptual reference vehicle.</b> An original luxury-saloon design, not a real manufacturer's car. Geometry is illustrative; motion and figures follow real engineering relationships. <span class="mono">Bore 80 · Stroke 86 · CR 10:1 · Firing 1-3-4-2 · Wheelbase 3.1 m</span></div>
 <div id="top">
   <button id="bXray" class="on">X-ray</button>
   <button id="bExplode">Exploded</button>
@@ -47,7 +47,7 @@ h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:v
 #xp{font-size:12px;color:var(--mute);margin-bottom:10px}#xp b{color:var(--good)}
 </style>
 <div id="left">
-  <div id="tabs"><button class="on" data-t="journey">Ignition → Motion</button><button data-t="lab">Fault lab</button></div>
+  <div id="tabs"><button class="on" data-t="journey">Journey</button><button data-t="lab">Fault lab</button></div>
   <div id="pane"></div>
 </div>
 
@@ -225,7 +225,7 @@ mk(new THREE.TubeGeometry(chainCurve, 120, .25, 6, true), mat(0x55606e), 'timing
 
 /* ---------- DRIVETRAIN (front engine, rear-wheel drive reference layout) ---------- */
 const REAR = -blockLen / 2;                       // rear face of block
-const FRONT_AXLE = 8, REAR_AXLE = FRONT_AXLE - 260, WHEEL_Y = -14, TRACK = 75;
+const FRONT_AXLE = 30, REAR_AXLE = FRONT_AXLE - 310, WHEEL_Y = -14, TRACK = 75;   // 3.1 m wheelbase, 1.5 m track
 function gearGeo(r, teeth, w) {
   const s = new THREE.Shape(), d = Math.min(.55, r * .14), n = teeth * 4;
   for (let i = 0; i <= n; i++) {
@@ -282,17 +282,25 @@ const ringG = new THREE.Group(); gDiff.add(ringG);
 const ring = mk(gearGeo(9.3, 39, 1.8).rotateY(Math.PI / 2), mat(0xc2cad3), 'crownwheel', ringG); ring.position.z = 2.6;
 [0, Math.PI].forEach(a => mk(gearGeo(2, 10, 1.2).rotateZ(Math.PI / 2), mat(0x99a3ae), 'spidergears', ringG).position.set(0, Math.cos(a) * 3, Math.sin(a) * 3));
 
-const wheels = [];
+const wheels = [], calipers = [];
 function wheel(x, z, driven) {
   const g = new THREE.Group(); g.position.set(x, WHEEL_Y, z); scene.add(g); g.userData.base = g.position.clone();
   const spin = new THREE.Group(); g.add(spin);
   mk(new THREE.TorusGeometry(25, 6.5, 20, 64), mat(0x1c1f24, { m:0, r:0.9 }), 'tyre', spin);
-  mk(new THREE.CylinderGeometry(19, 19, 15, 48).rotateX(Math.PI / 2), mat(0x8b95a1, { m:0.9, r:0.3 }), 'wheel', spin);
+  mk(new THREE.CylinderGeometry(19, 19, 15, 48).rotateX(Math.PI / 2), mat(0x8b95a1, { t:.85, ds:true, m:0.9, r:0.3 }), 'wheel', spin, true);
   for (let k = 0; k < 5; k++) {
     const s = mk(new THREE.BoxGeometry(3, 15, 1.2), mat(0x2a3038), 'wheel', spin);
     s.rotation.z = k / 5 * Math.PI * 2; s.position.set(Math.sin(-s.rotation.z) * 9, Math.cos(s.rotation.z) * 9, z > 0 ? 7.8 : -7.8);
   }
   mk(cylX({ r:14, h:2.2, s:40 }).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), mat(0x777f88), 'brakedisc', spin).position.z = z > 0 ? -4 : 4;
+  const cal = mk(new THREE.BoxGeometry(4.5, 8, 5), mat(0xb03a2e, { m:.4, r:.5 }), 'caliper', g);
+  cal.position.set(-9.9, 9.9, z > 0 ? -4 : 4); cal.rotation.z = Math.PI / 4; cal.userData.glow = true; cal.userData.rear = driven; calipers.push(cal);
+  if (!driven) { const s = z > 0 ? -1 : 1;     // hub carrier + steering arm pointing back toward the rear-axle centre (Ackermann)
+    mk(new THREE.BoxGeometry(5, 20, 3), mat(DARK), 'knuckle', g).position.set(0, -1, s * 6);
+    const arm = mk(new THREE.CylinderGeometry(.8, .8, 1, 10).translate(0, .5, 0), mat(DARK), 'knuckle', g);
+    const a = new THREE.Vector3(0, -6, s * 6), b = new THREE.Vector3(-11, -6, s * 2.7), d = b.clone().sub(a);
+    arm.position.copy(a); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); arm.scale.y = d.length();
+    g.userData.arm = b; }
   wheels.push({ g, spin });
   if (driven) {
     const len = Math.abs(z) - 10, ax = mk(new THREE.CylinderGeometry(1.5, 1.5, len, 12).rotateX(Math.PI / 2), mat(STEEL), 'axle', spin);
@@ -321,19 +329,228 @@ const current = new THREE.Mesh(new THREE.SphereGeometry(1.3, 12, 12), new THREE.
 current.visible = false; gElec.add(current);
 const currentCurve = new THREE.CatmullRomCurve3([[42, 19, -42], [40, 24, -20], [10, 4, 20], [REAR + 8, STARTER.y + 7, STARTER.z]].map(p => new THREE.Vector3(...p)));
 
-/* ---------- BLUEPRINT BODY & GROUND ---------- */
-const gBody = G('body'); gBody.visible = false;
-const edges = (w, h, d, x, y, z) => {
-  const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), new THREE.LineBasicMaterial({ color:0x7cc8ff, transparent:true, opacity:.85 }));
-  l.position.set(x, y, z); gBody.add(l);
-};
-edges(410, 72, 172, FRONT_AXLE - 120, -3, 0); edges(195, 60, 150, -135, 63, 0);
+/* ---------- FULL VEHICLE: an original luxury-saloon design (conceptual, not a real model) ----------
+   Wheelbase 3.1 m, track 1.5 m, length ≈ 5.4 m, width 1.95 m, height ≈ 1.5 m, right-hand drive. */
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const UPV = V3(0, 1, 0), RAD = Math.PI / 180;
+const linkGeo = r => new THREE.CylinderGeometry(r, r, 1, 12).translate(0, .5, 0);
+function link(m, a, b) { const d = b.clone().sub(a), L = d.length(); m.position.copy(a); m.quaternion.setFromUnitVectors(UPV, d.multiplyScalar(1 / L)); m.scale.set(1, L, 1); }
+const tube = (pts, r, col, key, parent, o = {}) =>
+  mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V3(...p))), pts.length * 20, r, 8), mat(col, o), key, parent);
+const bar = (a, b, r, col, key, parent, o = {}) => { const m = mk(linkGeo(r), mat(col, o), key, parent); link(m, V3(...a), V3(...b)); return m; };
+const gBody = G('body'), gInt = G('interior'), gCool = G('cooling'), gExh = G('exhaust'), gFuel = G('fuel'),
+  gSteer = G('steering'), gBrake = G('brakes'), gSusp = G('suspension'), gUns = G('unsprung'), gDyn = G('dynamic');
+const R_AX = REAR_AXLE;
+
+/* body: two extruded profiles (lower body + glasshouse). Bevel adds 7 units all round, so arch radius 44 → 37 */
+function extrude(shape, width, bev, bsize) {
+  const depth = width - 2 * bev;
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled:true, bevelThickness:bev, bevelSize:bsize, bevelSegments:5, curveSegments:32 })
+    .translate(0, 0, -depth / 2);
+}
+const lowerShape = new THREE.Shape();
+[[122,-22],[128,-8],[129,18],[124,36],[80,41],[20,44],[-30,47],[-120,50],[-300,52],[-345,52],[-385,50],[-396,44],[-400,20],[-396,-16],[-386,-24]]
+  .forEach((p, i) => i ? lowerShape.lineTo(...p) : lowerShape.moveTo(...p));
+const ARCH = 44, ADX = Math.sqrt(ARCH * ARCH - 100), A0 = Math.atan2(-10, -ADX), A1 = Math.atan2(-10, ADX);
+lowerShape.lineTo(R_AX - ADX, -24); lowerShape.absarc(R_AX, WHEEL_Y, ARCH, A0, A1, true);
+lowerShape.lineTo(FRONT_AXLE - ADX, -24); lowerShape.absarc(FRONT_AXLE, WHEEL_Y, ARCH, A0, A1, true);
+lowerShape.lineTo(116, -24); lowerShape.closePath();
+const ghShape = new THREE.Shape();
+[[-28,47],[-95,92],[-130,96],[-190,96],[-228,92],[-305,53],[-300,46],[-30,44]].forEach((p, i) => i ? ghShape.lineTo(...p) : ghShape.moveTo(...p));
+ghShape.closePath();
+const PAINT = 0x8fa7c2;
+const bodyGeo = extrude(lowerShape, 195, 10, 7), ghGeo = extrude(ghShape, 158, 10, 6);
+mk(bodyGeo, mat(PAINT, { t:.5, ds:true, m:.7, r:.3 }), 'body', gBody, true);
+mk(ghGeo, mat(0x9cc8ea, { t:.22, ds:true, m:.1, r:.05 }), 'glass', gBody, true);
+[bodyGeo, ghGeo].forEach(g => gBody.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 20),
+  new THREE.LineBasicMaterial({ color:0x9fd4ff, transparent:true, opacity:.55 }))));
+[-1, 1].forEach(s => {
+  mk(new THREE.BoxGeometry(3, 3, 42), new THREE.MeshBasicMaterial({ color:0xdff2ff }), 'lights', gBody).position.set(134, 28, s * 60);
+  mk(new THREE.BoxGeometry(8, 6, 12), mat(PAINT, { m:.7, r:.3 }), 'body', gBody).position.set(-40, 58, s * 102);
+});
+mk(new THREE.BoxGeometry(3, 3, 160), new THREE.MeshBasicMaterial({ color:0xff3b3b }), 'lights', gBody).position.set(-406, 42, 0);
+mk(new THREE.BoxGeometry(3, 10, 76), mat(0x14181e, { m:.5, r:.6 }), 'grille', gBody).position.set(135, 2, 0);
+
+/* interior */
+const SEAT = 0x4a3b33;
+function seat(x, z, w) {
+  mk(new THREE.BoxGeometry(32, 8, w), mat(SEAT, { m:0, r:.8 }), 'seat', gInt).position.set(x, 3, z);
+  const b = mk(new THREE.BoxGeometry(8, 50, w), mat(SEAT, { m:0, r:.8 }), 'seat', gInt); b.position.set(x - 19, 28, z); b.rotation.z = .2;
+}
+seat(-118, 40, 48); seat(-118, -40, 48); seat(-212, 0, 150);
+mk(new THREE.BoxGeometry(18, 14, 176), mat(0x2a2f37, { t:.7, ds:true, m:.2, r:.7 }), 'dashboard', gInt, true).position.set(-50, 38, 0);
+const pedals = {};
+[['clutchpedal', 26], ['brakepedal', 36], ['throttle', 46]].forEach(([k, z]) => {
+  const g = new THREE.Group(); g.position.set(-30, 20, z); gInt.add(g);
+  bar([0, 0, 0], [-6, -19, 0], .6, 0x777f88, k, g);
+  mk(new THREE.BoxGeometry(1.2, k === 'throttle' ? 9 : 5, k === 'throttle' ? 4.5 : 6), mat(0x222428, { m:.2, r:.8 }), k, g).position.set(-6, -20, 0);
+  pedals[k] = g;
+});
+const lever = new THREE.Group(); lever.position.set(-70, 8, 0); gInt.add(lever);
+bar([0, 0, 0], [0, 16, 0], .5, 0x9aa6b4, 'gearlever', lever);
+mk(new THREE.SphereGeometry(2, 16, 12), mat(0x1b1b1b, { m:.1, r:.5 }), 'gearlever', lever).position.y = 17;
+bar([-70, 7, 0], [-50, 7, 0], .4, STEEL, 'gearlever', gInt);
+
+/* steering: wheel → column → universal joint → intermediate shaft → pinion → rack → tie rods → steering arms */
+const STEER_RATIO = 15, PINION_R = 0.7, WB = FRONT_AXLE - R_AX;   // 15:1 overall, 7 mm pinion, 3.1 m wheelbase
+const SW_HUB = V3(-75, 42, 40), SW_UJ = V3(-22, 24, 52), PINION_PT = V3(24, -20, 30), RACK = V3(24, -20, 0);
+const swG = new THREE.Group(); swG.position.copy(SW_HUB);
+swG.quaternion.setFromUnitVectors(V3(1, 0, 0), SW_UJ.clone().sub(SW_HUB).normalize()); gSteer.add(swG);
+const swSpin = new THREE.Group(); swG.add(swSpin);
+mk(new THREE.TorusGeometry(18, 1.6, 12, 48).rotateY(Math.PI / 2), mat(0x2b2724, { m:0, r:.7 }), 'steeringwheel', swSpin);
+mk(cylX({ r:5, h:3, s:24 }), mat(0x2b2724, { m:0, r:.7 }), 'steeringwheel', swSpin);
+[90, 180, 270].forEach(a => { const s = mk(new THREE.BoxGeometry(1.2, 17, 2.2).translate(0, 8.5, 0), mat(0x55504a), 'steeringwheel', swSpin); s.rotation.x = a * RAD; });
+bar(SW_HUB.toArray(), SW_UJ.toArray(), 1.2, STEEL, 'column', gSteer);
+bar(SW_UJ.toArray(), PINION_PT.toArray(), 1, STEEL, 'column', gSteer);
+mk(new THREE.BoxGeometry(2.6, 2.6, 2.6), mat(DARK), 'column', gSteer).position.copy(SW_UJ);
+mk(new THREE.CylinderGeometry(2.2, 2.2, 70, 20).rotateX(Math.PI / 2), mat(ALU, { m:.4 }), 'rack', gSteer).position.copy(RACK);
+const rackBar = mk(new THREE.CylinderGeometry(1.1, 1.1, 86, 12).rotateX(Math.PI / 2), mat(STEEL), 'rack', gSteer); rackBar.position.copy(RACK);
+mk(new THREE.CylinderGeometry(2.4, 2.4, 6, 16), mat(ALU, { m:.4 }), 'rack', gSteer).position.set(24, -17, 30);
+const tieRods = [0, 1].map(() => mk(linkGeo(.9), mat(STEEL), 'tierod', gDyn));
+function ackermann(sw = S.steer) {           // sw: steering-wheel degrees, + = left
+  const d = sw / STEER_RATIO * RAD;
+  if (Math.abs(d) < 1e-6) return { left:0, right:0, inner:0, outer:0, R:Infinity, circle:Infinity };
+  const R = WB / Math.tan(Math.abs(d));      // turn radius at the rear-axle centre
+  const inner = Math.atan(WB / (R - TRACK)), outer = Math.atan(WB / (R + TRACK)), s = Math.sign(d);
+  return { left:s * (s > 0 ? inner : outer), right:s * (s > 0 ? outer : inner), inner, outer, R,
+    circle:2 * Math.hypot(R + TRACK, WB) };   // diameter traced by the outer front wheel centre
+}
+
+/* suspension: MacPherson struts at the front, coil-sprung live axle (trailing links + Panhard rod) at the rear */
+const suspDyn = [];
+function springGeo(r, L0, turns) {
+  const pts = []; for (let i = 0; i <= turns * 28; i++) { const t = i / (turns * 28), a = t * turns * Math.PI * 2; pts.push(V3(r * Math.cos(a), t * L0, r * Math.sin(a))); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 40, .55, 6);
+}
+const addSpring = (bot, top, r) => { const L0 = top.distanceTo(bot);
+  suspDyn.push({ kind:'spring', m:mk(springGeo(r, L0, 6.5), mat(0xc84a3a, { m:.5, r:.4 }), 'spring', gDyn), bot, top, L0 }); };
+const addRod = (bot, top, len, key) => suspDyn.push({ kind:'rod', m:mk(linkGeo(.9), mat(0xc0c8d2, { m:.9, r:.2 }), key, gDyn), bot, top, len });
+[-1, 1].forEach(s => {
+  // front corner (unsprung parts in gUns, body-mounted parts in gSusp)
+  bar([FRONT_AXLE, -6, s * 68], [FRONT_AXLE, 14, s * 66], 2.2, DARK, 'strut', gUns);
+  mk(new THREE.CylinderGeometry(5.5, 5.5, 1, 20), mat(DARK), 'strut', gUns).position.set(FRONT_AXLE, 13, s * 66);
+  mk(new THREE.CylinderGeometry(5.5, 5.5, 2, 20), mat(DARK), 'strut', gSusp).position.set(FRONT_AXLE, 37, s * 62.3);
+  addSpring(V3(FRONT_AXLE, 13.5, s * 66), V3(FRONT_AXLE, 36, s * 62.4), 4.2);
+  addRod(V3(FRONT_AXLE, 14, s * 66), V3(FRONT_AXLE, 37, s * 62.3), 25, 'strut');
+  bar([FRONT_AXLE, -23, s * 70], [21, -23, s * 28], 1, 0x5a6470, 'lowerarm', gUns);
+  bar([FRONT_AXLE, -23, s * 70], [41, -23, s * 28], 1, 0x5a6470, 'lowerarm', gUns);
+  mk(new THREE.SphereGeometry(1.8, 12, 10), mat(DARK), 'lowerarm', gUns).position.set(FRONT_AXLE, -23, s * 70);
+  // rear corner
+  mk(new THREE.CylinderGeometry(2.6, 2.6, 56, 16).rotateX(Math.PI / 2), mat(0x48515d, { t:.45, ds:true, m:.4 }), 'axlehousing', gUns, true).position.set(R_AX, WHEEL_Y, s * 38);
+  mk(new THREE.CylinderGeometry(6, 6, 1, 20), mat(DARK), 'axlehousing', gUns).position.set(R_AX, -11.2, s * 50);
+  mk(new THREE.CylinderGeometry(6, 6, 1, 20), mat(DARK), 'spring', gSusp).position.set(R_AX, 20.5, s * 50);
+  addSpring(V3(R_AX, -10.7, s * 50), V3(R_AX, 20, s * 50), 4.6);
+  bar([R_AX - 8, -12, s * 60], [R_AX - 8, 6, s * 60], 2, DARK, 'damper', gUns);
+  bar([R_AX - 8, -12, s * 60], [R_AX, -14, s * 60], .9, DARK, 'damper', gUns);
+  mk(new THREE.BoxGeometry(5, 2, 5), mat(DARK), 'damper', gSusp).position.set(R_AX - 8, 27, s * 60);
+  addRod(V3(R_AX - 8, 6, s * 60), V3(R_AX - 8, 26, s * 60), 22, 'damper');
+  bar([R_AX, -18, s * 45], [R_AX + 55, -16, s * 48], 1.2, 0x5a6470, 'trailinglink', gUns);
+});
+bar([R_AX - 12, -12, -62], [R_AX - 12, -2, 45], 1.2, 0x5a6470, 'panhard', gUns);
+mk(new THREE.BoxGeometry(20, 3, 62), mat(0x4a525e, { m:.4 }), 'subframe', gSusp).position.set(31, -25.5, 0);
+
+/* brakes: pedal → booster → tandem master cylinder → two circuits (front / rear) → calipers */
+mk(cylX({ r:8, h:8, s:32 }), mat(0x30353d, { m:.5 }), 'booster', gBrake).position.set(-19, 22, 38);
+bar([-31, 14, 36], [-23, 22, 38], .4, STEEL, 'booster', gBrake);
+mk(cylX({ r:2, h:10, s:16 }), mat(ALU), 'mastercyl', gBrake).position.set(-10, 22, 38);
+mk(new THREE.BoxGeometry(6, 4, 5), mat(0xd8d2b0, { t:.7, m:0, r:.4 }), 'mastercyl', gBrake).position.set(-10, 26.5, 38);
+const brakeLines = [];
+const BL = (pts, rear) => { const m = tube(pts, .45, 0x8a6a3a, 'brakeline', gBrake, { m:.6 }); m.userData.glow = true; m.userData.rear = rear; brakeLines.push(m); };
+BL([[-5, 22, 38], [5, 18, 50], [14, 4, 62], [20, -3, 70]], false);
+BL([[-5, 22, 38], [-24, 30, 20], [-26, 32, -10], [-20, 26, -35], [5, 10, -55], [20, -3, -70]], false);
+BL([[-6, 21, 36], [-28, 4, 28], [-40, -26, 14], [-150, -27, 12], [R_AX + 25, -27, 10], [R_AX - 4, -26, 0]], true);
+[-1, 1].forEach(s => BL([[R_AX - 4, -26, 0], [R_AX - 4, -21, s * 20], [R_AX - 4, -19.5, s * 40], [R_AX - 5, -19, s * 60], [R_AX - 9, -8, s * 67], [R_AX - 9.5, -5, s * 70]], true));
+const BRK = { pedal:4, boost:3, mc:3.87e-4, af:25.5e-4, ar:11.34e-4, mu:.4, reff:.115, tyre:.315, mass:2000, grip:.95 };
+function brakeCalc(F = S.brakeF) {
+  const p = F * BRK.pedal * BRK.boost / BRK.mc, pr = S.brakeLeak ? 0 : p;              // Pa (Pascal: same pressure everywhere in a circuit)
+  const Tf = p * BRK.af * 2 * BRK.mu * BRK.reff, Tr = pr * BRK.ar * 2 * BRK.mu * BRK.reff; // torque per wheel: 2 pad faces
+  const a = 2 * (Tf + Tr) / BRK.tyre / BRK.mass / 9.81, ae = Math.min(a, BRK.grip);
+  return { p:p / 1e5, pr:pr / 1e5, clamp:p * BRK.af, a, ae, abs:a > BRK.grip, share:Tf + Tr ? Tf / (Tf + Tr) : 0,
+    dist:ae > 0 ? (100 / 3.6) ** 2 / (2 * ae * 9.81) : Infinity };
+}
+const glowHex = k => new THREE.Color(.95 * k, .38 * k, .06 * k).getHex();
+
+/* cooling */
+mk(new THREE.BoxGeometry(4, 34, 72), mat(0x6f7a86, { m:.6, r:.5 }), 'radiator', gCool).position.set(100, -1, 0);
+for (let y = -16; y <= 14; y += 3) mk(new THREE.BoxGeometry(4.4, .4, 72), mat(0x9aa6b4, { m:.6 }), 'radiator', gCool).position.set(100, y, 0);
+const fan = new THREE.Group(); fan.position.set(94, -1, 0); gCool.add(fan);
+for (let k = 0; k < 6; k++) { const b = mk(new THREE.BoxGeometry(.6, 12, 4).translate(0, 7, 0), mat(0x2a2f36), 'fan', fan); b.rotation.x = k * Math.PI / 3; }
+mk(cylX({ r:2, h:3, s:16 }), mat(0x2a2f36), 'fan', fan);
+mk(new THREE.TorusGeometry(15, .8, 8, 40).rotateY(Math.PI / 2), mat(0x2a2f36), 'fan', gCool).position.set(94, -1, 0);
+mk(cylX({ r:2.6, h:3, s:20 }), mat(ALU), 'waterpump', gCool).position.set(23.5, 4, 7.5);
+mk(cylX({ r:3.4, h:.8, s:24 }), mat(DARK), 'waterpump', gCool).position.set(25.6, 4, 7.5);
+mk(new THREE.CylinderGeometry(2, 2, 4, 16), mat(ALU), 'thermostat', gCool).position.set(22, DECK + 3, -8);
+tube([[22, DECK + 4.5, -8], [34, DECK + 6, -12], [66, 22, -26], [98, 14, -30]], 1.6, 0x1d1f22, 'hose', gCool, { m:0, r:.8 });
+tube([[98, -15, 30], [70, -16, 26], [40, -6, 14], [26, 4, 7.5]], 1.6, 0x1d1f22, 'hose', gCool, { m:0, r:.8 });
+mk(new THREE.BoxGeometry(10, 8, 10), mat(0xe6e0c8, { t:.6, ds:true, m:0, r:.5 }), 'exptank', gCool).position.set(64, 22, -46);
+tube([[64, 18, -46], [84, 16, -38], [98, 15, -33]], .7, 0x1d1f22, 'exptank', gCool, { m:0, r:.8 });
+
+/* exhaust: manifold → front O2 sensor → three-way catalyst → rear O2 sensor → pipe → silencer → tailpipe */
+CYL_X.forEach(x => tube([[x, DECK + 2, 8], [x, DECK + 1, 13], [x * .5 - 3, DECK - 9, 17], [-6, -2, 18]], 1.3, 0x8a6f5a, 'exhmanifold', gExh, { m:.7 }));
+tube([[-6, -2, 18], [-14, -14, 20], [-30, -24, 20], [-58, -26, 20]], 1.8, 0x7d838b, 'exhpipe', gExh, { m:.7 });
+mk(cylX({ r:5, h:26, s:24 }), mat(0x9aa0a8, { m:.7 }), 'cat', gExh).position.set(-72, -26, 20);
+tube([[-85, -26, 20], [-110, -28, 22], [-250, -29, 22], [-330, -29, 22], [-347, -27, 22]], 1.8, 0x7d838b, 'exhpipe', gExh, { m:.7 });
+mk(new THREE.BoxGeometry(22, 12, 70), mat(0x8c939b, { m:.7 }), 'muffler', gExh).position.set(-358, -24, 10);
+tube([[-358, -26, 40], [-372, -29, 44], [-400, -31, 46]], 1.8, 0x7d838b, 'tailpipe', gExh, { m:.7 });
+mk(cylX({ r:2.6, h:6, s:20 }), mat(0xc0c6cc, { m:.9, r:.2 }), 'tailpipe', gExh).position.set(-402, -31, 46);
+[[-52, -22.5, 20], [-92, -23, 20.5]].forEach(p => mk(new THREE.CylinderGeometry(.8, .8, 5, 10), mat(0xd0b060), 'o2sensor', gExh).position.set(...p));
+
+/* fuel: saddle tank under the rear seat (lobes either side of the propshaft) → in-tank pump → filter → rail → injectors */
+const TANK_X = -248;
+[-1, 1].forEach(s => {
+  mk(new THREE.BoxGeometry(26, 20, 30), mat(0x5a6470, { t:.35, ds:true, m:.3 }), 'fueltank', gFuel, true).position.set(TANK_X, -14, s * 25);
+  const pet = new THREE.Mesh(new THREE.BoxGeometry(24, 9, 28), new THREE.MeshBasicMaterial({ color:0xd9a441, transparent:true, opacity:.35, depthWrite:false }));
+  pet.position.set(TANK_X, -19, s * 25); gFuel.add(pet);
+});
+mk(new THREE.BoxGeometry(26, 5, 20), mat(0x5a6470, { t:.35, ds:true, m:.3 }), 'fueltank', gFuel, true).position.set(TANK_X, -6.5, 0);
+mk(new THREE.CylinderGeometry(2.5, 2.5, 13, 16), mat(0x3a4250), 'fuelpump', gFuel).position.set(TANK_X, -14, -25);
+const FUEL_PATH = [[TANK_X, -7.5, -25], [TANK_X + 8, -2, -26], [TANK_X + 15, -5, -27], [TANK_X + 18, -27, -27], [-66, -27, -27]];
+const FUEL_PATH2 = [[-58, -27, -27], [-20, -27, -24], [0, -14, -20], [12, 6, -16], [17, DECK + 5, -13]];
+tube(FUEL_PATH, .6, 0xb0b8c0, 'fuelline', gFuel);
+mk(cylX({ r:2.2, h:8, s:16 }), mat(0xc9a03a, { m:.3 }), 'fuelfilter', gFuel).position.set(-62, -27, -27);
+tube(FUEL_PATH2, .6, 0xb0b8c0, 'fuelline', gFuel);
+mk(cylX({ r:1.1, h:34, s:12 }), mat(0x9aa6b4), 'fuelrail', gFuel).position.set(0, DECK + 5, -13);
+const injectors = CYL_X.map(x => { const m = mk(new THREE.CylinderGeometry(.7, .5, 5, 10), mat(0x2a2f36), 'injector', gFuel);
+  m.position.set(x, DECK + 2.5, -10.6); m.rotation.x = -.6; m.userData.glow = true; return m; });
+
+/* particle flows (coolant, exhaust gas, fuel) */
+const flows = [];
+function flow(pts, n, color, parent, closed = false, r = .8) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V3(...p)), closed);
+  const ms = []; for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), new THREE.MeshBasicMaterial({ color })); m.visible = false; parent.add(m); ms.push(m); }
+  const f = { curve, ms, n, t:0, v:0, len:curve.getLength() }; flows.push(f); return f;
+}
+const ENG_LOOP = [[25, 4, 7.5], [16, 6, 7], [-14, 6, 7], [-15, DECK + 3, 5], [14, DECK + 3, -5]];
+const fBypass = flow([...ENG_LOOP, [22, DECK + 2, -8], [23, 12, 0]], 12, 0x4fb3ff, gCool, true);
+const fRad = flow([...ENG_LOOP, [22, DECK + 4.5, -8], [34, DECK + 6, -12], [66, 22, -26], [98, 14, -30], [98, 0, 0], [98, -15, 30], [70, -16, 26], [40, -6, 14], [26, 4, 7.5]], 30, 0x4fb3ff, gCool, true);
+const fExh = flow([[0, DECK + 1, 13], [-3, DECK - 9, 17], [-6, -2, 18], [-14, -14, 20], [-30, -24, 20], [-72, -26, 20], [-110, -28, 22], [-250, -29, 22],
+  [-330, -29, 22], [-350, -26, 22], [-358, -25, 30], [-358, -26, 40], [-372, -29, 44], [-404, -31, 46]], 40, 0xffa94d, gExh);
+const fFuel = flow([...FUEL_PATH.slice(0, 4), ...FUEL_PATH2, [-17, DECK + 5, -13]], 30, 0xffd166, gFuel, false, .6);
+
+/* visibility of systems */
+const SYS = { int:gInt, cool:gCool, exh:gExh, fuel:gFuel, steer:gSteer, brake:gBrake, susp:gSusp };
+const SPRUNG = [gBlock, gHead, gSump, gCrank, gPist, gRods, gValve, gFly, gClutch, gGear, gElec, gBody, gInt, gCool, gExh, gFuel, gSteer, gBrake, gSusp];
+function applyVis() {
+  const all = S.bodyBtn;
+  gElec.visible = S.elec || all;
+  for (const k in SYS) SYS[k].visible = all || S.show.includes(k);
+  gUns.visible = gSusp.visible;
+  gBody.visible = all || S.bodyOn;
+  const chassis = ['susp', 'steer', 'brake'].some(k => S.show.includes(k));
+  wheels.forEach(w => w.g.visible = S.wheelsOn || all || chassis || S.bodyOn);
+  tieRods.forEach(m => m.visible = gSteer.visible);
+  suspDyn.forEach(d => d.m.visible = gSusp.visible);
+  document.getElementById('bBody').classList.toggle('on', !!S.bodyBtn);
+}
 const grid = new THREE.GridHelper(1200, 60, 0x1f3550, 0x152233); grid.position.y = WHEEL_Y - 31.5; scene.add(grid);
 
 /* ---------- STATE ---------- */
 const S = { a:0, playing:true, dir:1, speed:0.4, focus:0, gear:-1, clutch:1, mode:'run', rpm:P.rpmIdle,
   explode:0, explodeT:0, xray:true, keyOn:true, slipFault:false, misfire:-1, weakBattery:false, moving:false,
-  ang:{ crank:0, clutch:0, out:0, wheel:0 } };
+  ang:{ crank:0, clutch:0, out:0, wheel:0 },
+  show:[], elec:false, wheelsOn:false, bodyOn:false, bodyBtn:false, steer:0, brakeF:0, heave:0, bumpT:-1, autoBump:false,
+  temp:90, load:false, thermoOpen:0, fan:false, rail:3.5, pumpOn:true, primeT:0,
+  pumpFault:false, thermoFault:false, brakeLeak:false, wornDamper:false };
 const DEG = Math.PI / 180, mod = (v, m) => ((v % m) + m) % m;
 const STROKES = ['INTAKE', 'COMPRESSION', 'POWER', 'EXHAUST'];
 const strokeOf = c => STROKES[Math.floor(c / 180)];
@@ -403,6 +620,66 @@ function pose() {
   current.visible = engaged || (S.mode === 'off' && S.keyOn);
   // explode
   for (const k in EXPLODE) { const g = scene.getObjectByName(k); if (g) g.position.set(...EXPLODE[k].map(v => v * S.explode)); }
+  poseVehicle();
+}
+function poseVehicle() {
+  const h = S.heave;
+  // body heave: everything carried by the springs moves; wheels, diff, axle and lower arms stay put
+  SPRUNG.forEach(g => { if (g.name in EXPLODE) g.position.y += h; else g.position.y = h; });
+  const th = Math.atan2(h, propA.x - propB.x);                       // propshaft pivots about its rear U-joint
+  gProp.rotation.z = th; gProp.position.add(propB.clone().sub(propB.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), th)));
+  // steering: Ackermann angles, rack travel, tie rods
+  const ak = ackermann();
+  wheels[1].g.rotation.y = ak.left; wheels[0].g.rotation.y = ak.right;
+  swSpin.rotation.x = -S.steer * DEG;
+  const shift = S.steer * DEG * PINION_R; rackBar.position.z = shift;
+  [0, 1].forEach(k => { const w = wheels[k].g, zs = k === 0 ? 1 : -1; w.updateMatrixWorld(true);
+    link(tieRods[k], new THREE.Vector3(RACK.x, RACK.y + h, zs * 43 + shift), w.localToWorld(w.userData.arm.clone())); });
+  // springs and damper rods between unsprung and sprung mounts
+  suspDyn.forEach(d => {
+    const top = d.top.clone(); top.y += h;
+    if (d.kind === 'spring') { const v = top.clone().sub(d.bot), L = v.length();
+      d.m.position.copy(d.bot); d.m.quaternion.setFromUnitVectors(UPV, v.multiplyScalar(1 / L)); d.m.scale.set(1, L / d.L0, 1); }
+    else link(d.m, top.clone().add(d.bot.clone().sub(top).normalize().multiplyScalar(d.len)), top);
+  });
+  // controls
+  pedals.clutchpedal.rotation.z = .35 * (1 - S.clutch);
+  const bp = S.brakeF / 500; pedals.brakepedal.rotation.z = Math.min(.55, .3 * bp + (S.brakeLeak && bp > 0 ? .2 : 0));
+  pedals.throttle.rotation.z = S.mode === 'run' ? .3 * THREE.MathUtils.clamp((S.rpm - P.rpmIdle) / 2500, 0, 1) : 0;
+  const GP = [[1, -1], [-1, -1], [1, 0], [-1, 0], [1, 1]], gp = S.gear >= 0 ? GP[S.gear] : [0, 0];
+  lever.rotation.set(.22 * gp[1], 0, -.25 * gp[0]);
+  // brake pressure glow, injector pulses
+  const bc = brakeCalc();
+  [...brakeLines, ...calipers].forEach(m => m.userData.glowHex = glowHex(Math.min(1, (m.userData.rear ? bc.pr : bc.p) / 160)));
+  injectors.forEach((m, i) => { const c = cycleOf(i); m.userData.glowHex = (S.mode === 'run' && S.rail > 2 && c > 560 && c < 620) ? 0xff8a1e : 0; });
+}
+/* ---------- SUPPORT-SYSTEM SIMULATION (real time; warm-up speeded up) ---------- */
+function sim(dt) {
+  const run = S.mode === 'run', go = S.playing ? 1 : 0;
+  // cooling: wax thermostat starts opening at 88 °C, fully open at 100 °C; fan above 100 °C
+  const open = S.thermoFault ? 0 : THREE.MathUtils.clamp((S.temp - 88) / 12, 0, 1);
+  S.thermoOpen = open; S.fan = S.temp > 100;
+  const q = run || S.mode === 'crank' ? (S.load ? 6 : 3) : 0;
+  const loss = open * .25 * (S.temp - 30) * (S.fan ? 1.6 : 1) + .012 * (S.temp - 30);
+  S.temp = THREE.MathUtils.clamp(S.temp + (q - loss) * dt * go, 20, 125);
+  fBypass.v = run ? 22 * (1 - .7 * open) : 0; fRad.v = run ? 40 * open : 0;
+  const hot = THREE.MathUtils.clamp((S.temp - 20) / 90, 0, 1);
+  fBypass.ms.forEach(m => m.material.color.setRGB(.3 + .7 * hot, .7 - .3 * hot, 1 - .8 * hot));
+  fRad.ms.forEach((m, i) => { const k = i / fRad.n; m.material.color.setRGB(.3 + .7 * hot * (k < .55 ? 1 : .25), .65, 1 - .8 * hot * (k < .55 ? 1 : .25)); });
+  if (S.fan && open > 0) fan.rotation.x += dt * 25 * go;
+  // fuel: pump primes ~2 s at key-on, then runs only while the engine turns
+  if (S.primeT > 0) S.primeT -= dt;
+  S.pumpOn = !S.pumpFault && (run || S.mode === 'crank' || S.primeT > 0);
+  S.rail = S.pumpOn ? Math.min(3.5, S.rail + 4 * dt) : Math.max(0, S.rail - (run ? 3 : .02) * dt);
+  fFuel.v = S.pumpOn ? 30 : 0;
+  fExh.v = run ? 55 * S.rpm / P.rpmIdle : 0;
+  // suspension: body response after a bump, x(t) = A·e^(−ζωt)·sin(ω_d t), f = 1.2 Hz
+  if (S.autoBump && (S.bumpT < 0 || S.bumpT > 6)) S.bumpT = 0;
+  if (S.bumpT >= 0) { S.bumpT += dt; const t = S.bumpT, z = S.wornDamper ? .06 : .3, w = 2 * Math.PI * 1.2;
+    S.heave = 5 * Math.exp(-z * w * t) * Math.sin(w * Math.sqrt(1 - z * z) * t);
+    if (t > 8) { S.bumpT = -1; S.heave = 0; } }
+  flows.forEach(f => { const on = f.v > 0 && f.ms[0].parent.visible; f.t = mod(f.t + dt * go * f.v / f.len, 1);
+    f.ms.forEach((m, i) => { m.visible = on; if (on) m.position.copy(f.curve.getPointAt(mod(f.t + i / f.n, 1))); }); });
 }
 
 /* ---------- HIGHLIGHT / X-RAY ---------- */
@@ -413,11 +690,12 @@ function paintHighlight(t) {
   for (const k in parts) parts[k].forEach(m => {
     if (!m.material.emissive) return;
     if (HL.includes(k)) m.material.emissive.setRGB(.12 * pulse, .45 * pulse, .8 * pulse);
+    else if (m.userData.glow) m.material.emissive.setHex(m.userData.glowHex || 0);
     else if (!(m.userData.part === 'gearset' && m.userData.idx === S.gear)) m.material.emissive.setHex(0);
   });
 }
 function applyXray() {
-  shells.forEach(m => { m.material.opacity = S.xray ? (m.userData.part === 'bore' ? .06 : .1) : m.userData.shellOpacity; });
+  shells.forEach(m => { m.material.opacity = S.xray ? ({ bore:.06, glass:.06, body:.12 }[m.userData.part] ?? .1) : m.userData.shellOpacity; });
   document.getElementById('bXray').classList.toggle('on', S.xray);
 }
 applyXray();
@@ -448,6 +726,12 @@ const VIEWS = {
   get gearbox() { return fitBox(boxOf(['flywheel', 'clutchdisc', 'gearcase']), [.3, .45, 1]); },
   get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
   get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
+  get fuel() { return fitBox(boxOf(['fueltank', 'fuelline', 'fuelrail']), [.35, .9, -1]); },
+  get cooling() { return fitBox(boxOf(['radiator', 'hose', 'waterpump', 'head', 'block']), [1, .8, -.7]); },
+  get exhaust() { return fitBox(boxOf(['exhmanifold', 'cat', 'muffler', 'tailpipe']), [.3, .7, 1]); },
+  get steering() { const b = boxOf(['rack', 'steeringwheel', 'column', 'knuckle']); wheels.slice(0, 2).forEach(w => b.expandByObject(w.g)); return fitBox(b, [.9, 1.3, .35]); },
+  get brakes() { return fitBox(boxOf(['booster', 'mastercyl', 'brakeline', 'caliper', 'brakepedal']), [.4, .9, 1]); },
+  get suspension() { return fitBox(boxOf(['strut', 'axlehousing', 'tyre', 'subframe']), [.12, .3, 1]); },
 };
 
 /* ---------- PICKING ---------- */
@@ -507,8 +791,7 @@ function updateReadout() {
 /* ---------- TOP BUTTONS ---------- */
 document.getElementById('bXray').onclick = () => { S.xray = !S.xray; applyXray(); };
 document.getElementById('bExplode').onclick = e => { S.explodeT = S.explodeT ? 0 : 1; e.target.classList.toggle('on', !!S.explodeT); };
-document.getElementById('bBody').onclick = e => { gBody.visible = !gBody.visible; e.target.classList.toggle('on', gBody.visible);
-  if (gBody.visible) wheels.forEach(w => w.g.visible = true); if (gBody.visible) flyTo(...VIEWS.car); };
+document.getElementById('bBody').onclick = () => { S.bodyBtn = !S.bodyBtn; applyVis(); if (S.bodyBtn) flyTo(...VIEWS.car); };
 document.getElementById('bReset').onclick = () => flyTo(...VIEWS.engine);
 
 /* ---------- LOOP ---------- */
@@ -528,7 +811,8 @@ renderer.setAnimationLoop(() => {
   if (fly) { fly.k = Math.min(1, fly.k + dt * 1.2); const e = 1 - (1 - fly.k) ** 3;
     camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.k >= 1) fly = null; }
   if (current.visible) { curT = (curT + dt * .5) % 1; current.position.copy(currentCurve.getPoint(curT)); }
-  pose(); paintHighlight(tt); controls.update(); updateReadout();
+  sim(dt); pose(); paintHighlight(tt); controls.update(); updateReadout();
+  const ts = tab === 'journey' ? STAGES[stage] : FAULTS[labCase]; if (ts && ts.tick) ts.tick(dt);
   renderer.render(scene, camera);
 });
 
@@ -578,16 +862,73 @@ const INFO = {
   ecu: I('Electronics', 'Engine control unit (ECU)', 'The engine’s computer.', 'It reads crank position, air flow, temperature and oxygen sensors, then decides exactly when to inject fuel and fire each spark plug.', 'Sensors, injectors, coils'),
   cable: I('Electrical', 'Battery cables', 'Heavy positive (red) and earth (black) cables.', 'Thick copper keeps the voltage drop low at starter currents.', 'Battery, starter, body'),
   harness: I('Electronics', 'Wiring harness', 'Bundled wires linking the ECU to sensors, coils and injectors.', null, 'ECU, engine'),
+  body: I('Body', 'Body shell', 'The outer structure of this car: an original luxury-saloon design made for this app, not a real model. A monocoque shell carries the loads and protects the people inside.', 'Crumple zones at the front and rear absorb crash energy while the stiff passenger cell keeps its shape. It is drawn see-through so you can follow the systems inside.', 'Every system mounts to it'),
+  glass: I('Body', 'Glazing', 'The windscreen and side windows.', 'The windscreen is laminated: two layers of glass bonded to a plastic film, so it cracks without shattering. Bonded in place, it also stiffens the body.', 'Body shell'),
+  lights: I('Electrical', 'Head and tail lights', 'LED light strips, white at the front and red at the rear.', null, 'Battery, wiring'),
+  grille: I('Cooling', 'Front air intake', 'Lets air reach the radiator.', 'On the move, air pressure at the nose pushes air through the radiator; when the car is slow or stopped, the electric fan pulls it through instead.', 'Radiator, fan'),
+  seat: I('Interior', 'Seats', 'This car is right-hand drive, as used in Singapore and the UK: the driver sits on the right.', 'The front seats sit either side of the transmission tunnel, which makes room for the gearbox and propshaft underneath.', 'Body, pedals'),
+  dashboard: I('Interior', 'Dashboard', 'Holds the instruments and hides the steering column, heater and wiring.', null, 'Steering column, wiring'),
+  steeringwheel: I('Steering', 'Steering wheel', 'About 360 mm across. Turning it 15° turns the front wheels about 1°: a 15:1 overall ratio.', 'A higher ratio means less effort but more turning. Most cars add electric or hydraulic power assistance; this model leaves it out.', 'Steering column'),
+  column: I('Steering', 'Steering column and intermediate shaft', 'Carries the driver’s input from the steering wheel to the rack.', 'A universal joint lets it bend around the pedals and engine. Columns are also designed to collapse in a crash.', 'Steering wheel, rack pinion'),
+  rack: I('Steering', 'Rack-and-pinion steering', 'A small pinion on the end of the column meshes with a toothed bar (the rack) that slides left and right.', 'Here the pinion’s radius is about 7 mm, so one full turn of the steering wheel slides the rack about 2π × 7 ≈ 44 mm.', 'Steering column, tie rods'),
+  tierod: I('Steering', 'Tie rods', 'Link the ends of the rack to the steering arms on the front wheels.', 'Ball joints at both ends let them follow the wheels up and down. Adjusting their length sets the wheel alignment (toe).', 'Rack, steering arms'),
+  knuckle: I('Steering', 'Hub carrier and steering arm', 'Holds the wheel bearing and brake caliper, and pivots to steer the wheel.', 'The steering arm points back toward the middle of the rear axle (Ackermann geometry), so the inside wheel turns further than the outside one.', 'Strut, lower arm, tie rod'),
+  strut: I('Suspension', 'MacPherson strut', 'A damper with a coil spring around it. It also forms the upper part of the steering pivot.', 'Compact and inexpensive, which is why most cars use it at the front. Its top mount bolts into the strut tower in the body.', 'Hub carrier, body, spring'),
+  spring: I('Suspension', 'Coil spring', 'Holds the car up and soaks up bumps by storing their energy.', 'The spring rate sets how fast the body bounces: f = (1/2π)·√(k/m). Around 28 kN/m per corner of a 2-tonne car gives about 1.2 Hz, a comfortable setting.', 'Damper, body, axle'),
+  damper: I('Suspension', 'Damper (shock absorber)', 'Turns the energy of bouncing into heat.', 'Moving the damper forces oil through small valves, which resists motion in proportion to speed. Without dampers the body would keep bouncing after every bump.', 'Spring, axle, body'),
+  lowerarm: I('Suspension', 'Lower control arm', 'A triangular arm that locates the bottom of each front wheel.', 'Rubber bushes at the inner pivots absorb vibration; a ball joint at the outer end lets the hub carrier steer and move up and down.', 'Subframe, hub carrier'),
+  subframe: I('Suspension', 'Front subframe', 'A cross-member that carries the lower arms and steering rack and bolts to the body.', null, 'Lower arms, body'),
+  axlehousing: I('Suspension', 'Live rear axle', 'A rigid tube joining both rear wheels, with the differential in the middle and the half-shafts inside.', 'Simple and strong, but a bump under one wheel tilts the whole axle. Many modern cars use independent rear suspension instead.', 'Differential, half-shafts, springs'),
+  trailinglink: I('Suspension', 'Trailing links', 'Stop the rear axle moving forwards and backwards, and pass drive and braking forces into the body.', null, 'Axle, body'),
+  panhard: I('Suspension', 'Panhard rod', 'A bar running across the car that stops the axle sliding sideways in corners.', null, 'Axle, body'),
+  caliper: I('Brakes', 'Brake caliper', 'Squeezes the brake pads against the disc.', 'This car uses a single-piston sliding caliper: 57 mm piston at the front (25.5 cm²), 38 mm at the rear (11.3 cm²). One piston pushes the inner pad, and the caliper slides to pull the outer pad in with equal force.', 'Brake line, disc'),
+  booster: I('Brakes', 'Brake booster (vacuum servo)', 'Multiplies the driver’s pedal force, about 3 times here.', 'A large diaphragm with engine vacuum on one side and air pressure on the other adds force to the pushrod.', 'Brake pedal, master cylinder'),
+  mastercyl: I('Brakes', 'Master cylinder and fluid reservoir', 'Turns pedal force into hydraulic pressure.', 'Two pistons in one bore feed two separate circuits (front and rear here). The fluid level falls slowly as pads wear, and quickly if there is a leak.', 'Booster, brake lines'),
+  brakeline: I('Brakes', 'Brake lines', 'Steel pipes, with flexible hoses at the wheels, full of brake fluid. They glow here in proportion to pressure.', 'Brake fluid hardly compresses, so the pressure from the master cylinder reaches every caliper in the circuit equally (Pascal’s principle). The fluid slowly absorbs water, which lowers its boiling point, so it is changed every couple of years.', 'Master cylinder, calipers'),
+  clutchpedal: I('Controls', 'Clutch pedal', 'The left pedal in a manual car. Pressing it frees the clutch disc from the flywheel.', 'It moves with the clutch slider in stage 7.', 'Clutch'),
+  brakepedal: I('Controls', 'Brake pedal', 'A lever, about 4:1 here, that pushes on the brake booster.', null, 'Booster'),
+  throttle: I('Controls', 'Accelerator pedal', 'Tells the ECU how much power the driver wants.', 'In modern cars it is “drive-by-wire”: a position sensor, not a cable, and the ECU opens the throttle valve.', 'ECU'),
+  gearlever: I('Controls', 'Gear lever', 'Moves the gearbox selector through a linkage.', 'H-pattern: 1st, 3rd and 5th are forward, 2nd and 4th back. It follows the gear you pick in stages 7 and 8.', 'Gearbox selector'),
+  radiator: I('Cooling', 'Radiator', 'A heat exchanger: hot coolant flows through thin tubes while air passes over the fins between them.', 'It sits right at the front, where air reaches it first.', 'Hoses, fan, thermostat'),
+  fan: I('Cooling', 'Electric radiator fan', 'Pulls air through the radiator when the car is slow or stopped.', 'Here it switches on above 100 °C. It can only help if hot coolant is actually reaching the radiator.', 'Radiator'),
+  waterpump: I('Cooling', 'Water pump', 'An impeller driven by the engine that keeps coolant moving whenever the engine runs.', null, 'Block, hoses'),
+  thermostat: I('Cooling', 'Thermostat', 'A valve with a wax pellet between the engine and the radiator.', 'Below about 88 °C it stays shut, so the engine warms up quickly. As the wax melts it expands and opens the valve, fully at about 100 °C, holding the engine near 90 °C in any weather.', 'Water pump, radiator'),
+  hose: I('Cooling', 'Radiator hoses', 'The top hose carries hot coolant to the radiator; the bottom hose brings it back to the pump.', 'A cold top hose on an overheating engine is a classic sign that the thermostat is stuck shut.', 'Thermostat, radiator, pump'),
+  exptank: I('Cooling', 'Expansion tank and pressure cap', 'Gives the coolant room to expand as it heats up.', 'The cap holds about 1.1 bar, which raises the boiling point of the 50/50 water and antifreeze mix to around 125 °C. Never open it while the engine is hot.', 'Radiator'),
+  exhmanifold: I('Exhaust', 'Exhaust manifold', 'Collects the exhaust gas from all four cylinders into one pipe.', 'It runs at several hundred degrees, which is why it usually has a heat shield.', 'Exhaust valves, catalytic converter'),
+  exhpipe: I('Exhaust', 'Exhaust pipe', 'Carries the gas under the car. It hangs on rubber mounts so engine vibration doesn’t shake the body.', null, 'Manifold, silencer'),
+  cat: I('Exhaust', 'Three-way catalytic converter', 'A ceramic honeycomb coated with platinum, palladium and rhodium.', 'It oxidises carbon monoxide and unburnt hydrocarbons into CO₂ and water, and reduces nitrogen oxides to nitrogen, but only when hot and with the mixture close to λ = 1.', 'Oxygen sensors, ECU'),
+  o2sensor: I('Exhaust', 'Oxygen (lambda) sensors', 'Measure the oxygen left in the exhaust.', 'The front sensor lets the ECU correct the mixture many times a second. The rear sensor checks the catalyst: a steady signal means it is storing oxygen and working.', 'ECU, catalytic converter'),
+  muffler: I('Exhaust', 'Silencer (muffler)', 'Chambers and perforated tubes that reflect and absorb pressure waves to cut the noise.', null, 'Exhaust pipe, tailpipe'),
+  tailpipe: I('Exhaust', 'Tailpipe', 'Where the cleaned, cooled gas leaves the car, under the rear bumper.', null, 'Silencer'),
+  fueltank: I('Fuel', 'Fuel tank (saddle type)', 'Two linked lobes either side of the propshaft, under the rear seat.', 'Ahead of the rear axle and inside the passenger cell’s footprint is the best-protected place in a crash. Vapour from the tank goes to a charcoal canister instead of the air.', 'Fuel pump'),
+  fuelpump: I('Fuel', 'In-tank fuel pump', 'An electric pump sitting in the petrol, which also keeps it cool.', 'The ECU runs it for about 2 s at key-on to prime the rail, then only while the engine is turning.', 'Fuel line, ECU'),
+  fuelfilter: I('Fuel', 'Fuel filter', 'Traps dirt and rust before it can block the injectors’ tiny holes.', null, 'Fuel line'),
+  fuelline: I('Fuel', 'Fuel line', 'Pipe from the tank to the engine, run along the opposite side of the car from the hot exhaust.', null, 'Pump, filter, rail'),
+  fuelrail: I('Fuel', 'Fuel rail', 'A pipe that feeds all four injectors at the same pressure, about 3.5 bar here.', null, 'Fuel line, injectors'),
+  injector: I('Fuel', 'Fuel injectors', 'Electrically opened valves that spray a fine mist of petrol into each intake port.', 'The ECU sets the amount by how long it holds each one open, about 2.5 ms per cycle at idle. They flash here during the exhaust stroke, spraying onto the back of the closed intake valve (sequential port injection).', 'Fuel rail, ECU, intake valve'),
 };
 
-/* ---------- IGNITION → MOTION: EIGHT STAGES ---------- */
+/* ---------- THE JOURNEY: FOURTEEN STAGES ---------- */
 function jumpTo(a) { let d = a - S.a; if (d > 360) d -= 720; if (d < -360) d += 720; advance(d); }
-function clearFaults() { Object.assign(S, { weakBattery:false, misfire:-1, slipFault:false, moving:false }); }
+function clearFaults() { Object.assign(S, { weakBattery:false, misfire:-1, slipFault:false, moving:false, pumpFault:false, thermoFault:false,
+  brakeLeak:false, wornDamper:false, autoBump:false, steer:0, brakeF:0, heave:0, bumpT:-1, load:false, primeT:0, temp:90, rail:3.5 }); }
+function live(rows) { const el = document.getElementById('live'); if (el) el.innerHTML = rows.map(r => `<span>${r[0]}</span><span class="${r[2] ? 'warn' : ''}">${r[1]}</span>`).join(''); }
+function drawPlot() {
+  const c = document.getElementById('plot'); if (!c) return; const x = c.getContext('2d'), W = c.width, H = c.height, T = 4, w = 2 * Math.PI * 1.2;
+  x.clearRect(0, 0, W, H); x.strokeStyle = '#243042'; x.beginPath(); x.moveTo(0, H / 2); x.lineTo(W, H / 2); x.stroke();
+  [[.3, '#5ad19a', 'healthy ζ = 0.3'], [.06, '#ff6b6b', 'worn ζ = 0.06']].forEach(([z, col, lab], k) => {
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath();
+    for (let i = 0; i <= W; i++) { const t = i / W * T, y = Math.exp(-z * w * t) * Math.sin(w * Math.sqrt(1 - z * z) * t); i ? x.lineTo(i, H / 2 - y * H * .42) : x.moveTo(i, H / 2); }
+    x.stroke(); x.fillStyle = col; x.font = '20px system-ui'; x.fillText(lab, W - 190, 24 + k * 24); });
+  if (S.bumpT >= 0 && S.bumpT < T) { x.fillStyle = '#4fb3ff'; x.fillRect(S.bumpT / T * W - 1, 0, 3, H); }
+  x.fillStyle = '#8594a8'; x.fillText('body movement after a bump, 0–4 s', 10, H - 10);
+}
 function base(o) {
   clearFaults();
-  const { elec = false, wheelsOn = false, ...rest } = o || {}; gElec.visible = elec;
-  wheels.forEach(w => w.g.visible = wheelsOn || gBody.visible);
-  Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1 }, rest);
+  const { elec = false, wheelsOn = false, show = [], bodyOn = false, ...rest } = o || {};
+  Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1, elec, wheelsOn, show, bodyOn }, rest);
+  applyVis();
   bPlay.textContent = S.playing ? '❚❚' : '▶'; bRev.textContent = '◀';
   cylBtns.forEach(x => x.classList.toggle('on', +x.dataset.i === S.focus));
 }
@@ -663,6 +1004,83 @@ const STAGES = [
         b.onclick = () => { S.gear = i; [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }); },
     q:['At 2500 rpm in 3rd gear (1.4:1) with a 3.9:1 final drive, about how fast do the wheels turn?', ['≈ 2500 rpm', '≈ 1786 rpm', '≈ 458 rpm'], 2,
       '2500 ÷ 1.4 ÷ 3.9 ≈ 458 rpm. With a 0.63 m tyre (≈1.98 m circumference) that is ≈ 54 km/h.'] },
+  { t:'9 · Fuel delivery', obj:'Follow petrol from the tank to the injectors.', view:'fuel',
+    hl:['fueltank', 'fuelpump', 'fuelfilter', 'fuelline', 'fuelrail', 'injector'],
+    body:'The <b>fuel tank</b> sits under the rear seat, its two lobes either side of the propshaft. An electric <b>pump inside the tank</b> pushes petrol through a <b>filter</b> and a pipe to the <b>fuel rail</b>, holding about <b>3.5 bar</b>, typical for port injection. The ECU opens each <b>injector</b> for a few milliseconds per cycle. Here they fire during the exhaust stroke, spraying onto the back of the closed intake valve. The ECU aims for about <b>14.7 kg of air for every 1 kg of petrol</b>, the chemically correct (stoichiometric) ratio.',
+    act:'Watch the injectors flash in the firing order. Then press <b>Key on (engine off)</b>: the pump primes the rail for about 2 s and stops until the engine turns.',
+    ctrl:`<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="keyon">Key on (engine off)</button><button id="start">Start engine</button></div><div class="read" id="live"></div>`,
+    setup:() => { base({ show:['fuel'], focus:-1 }); setSpeed(.4); },
+    bind:() => { document.getElementById('keyon').onclick = () => { S.mode = 'off'; S.keyOn = true; S.primeT = 2; };
+      document.getElementById('start').onclick = () => { S.mode = 'run'; }; },
+    tick:() => live([['Fuel pump', S.pumpOn ? (S.mode === 'off' ? 'priming' : 'running') : 'off'], ['Rail pressure', S.rail.toFixed(1) + ' bar'],
+      ['Injection', S.mode === 'run' ? 'during exhaust stroke' : '—'], ['Pulse width at idle', '≈ 2.5 ms'], ['Target air : fuel', '14.7 : 1 (λ = 1)']]),
+    q:['Why does the fuel pump run for only about 2 seconds when you switch the ignition on without starting?', ['To build rail pressure ready for starting, without pumping fuel when the engine isn’t turning', 'To warm the petrol up', 'To test the battery'], 0,
+      'Priming means the engine starts quickly. The ECU then stops the pump if there is no crank signal, so a broken fuel pipe can’t keep spraying petrol after a crash.'] },
+  { t:'10 · Cooling', obj:'See how the engine is kept at about 90 °C.', view:'cooling',
+    hl:['waterpump', 'thermostat', 'hose', 'radiator', 'fan', 'exptank'],
+    body:'Only about a third of the fuel’s energy becomes useful work, and much of the rest ends up as heat in the engine. The <b>water pump</b> pushes coolant (about 50/50 water and antifreeze) through passages in the block and head. When the engine is cold, the <b>thermostat</b> stays shut and coolant only circulates inside the engine, so it warms up quickly. At about <b>88 °C</b> the thermostat’s wax pellet melts and expands, opening the valve: hot coolant flows through the <b>top hose</b> to the <b>radiator</b>, where air carries the heat away, and back through the bottom hose. A pressure cap (about 1.1 bar) raises the boiling point to around 125 °C.',
+    act:'Press <b>Cold start</b> and watch the temperature climb (shown about 20× faster than real life). Coolant stays in the engine loop until the thermostat opens. Then try <b>Heavy load</b>.',
+    ctrl:`<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="cold">Cold start</button><button id="load">Heavy load</button></div><div class="read" id="live"></div>`,
+    setup:() => { base({ show:['cool'], focus:-1 }); S.temp = 20; setSpeed(.4); },
+    bind:() => { document.getElementById('cold').onclick = () => { S.temp = 20; };
+      document.getElementById('load').onclick = e => { S.load = !S.load; e.target.classList.toggle('on', S.load); }; },
+    tick:() => live([['Coolant temperature', S.temp.toFixed(0) + ' °C', S.temp > 110], ['Thermostat', S.thermoOpen > 0 ? Math.round(S.thermoOpen * 100) + '% open' : 'closed'],
+      ['Radiator flow', S.thermoOpen > 0 ? 'flowing' : 'none (engine loop only)'], ['Radiator fan', S.fan ? 'on' : 'off']]),
+    q:['What does the thermostat do while the engine is cold?', ['Opens fully to cool the engine faster', 'Stays shut, keeping coolant in the engine so it warms up quickly', 'Switches the radiator fan on'], 1,
+      'A cold engine wears faster and burns its fuel less cleanly, so the thermostat blocks the radiator path until the coolant reaches operating temperature, then holds it around 90 °C.'] },
+  { t:'11 · Exhaust & emissions', obj:'Follow the exhaust gas and see how it is cleaned.', view:'exhaust',
+    hl:['exhmanifold', 'o2sensor', 'cat', 'exhpipe', 'muffler', 'tailpipe'],
+    body:'Every time an exhaust valve opens, a pulse of hot gas leaves through the <b>exhaust manifold</b>: at 800 rpm that is 4 cylinders × 800 ÷ 2 ≈ 27 pulses a second. The front <b>oxygen sensor</b> measures leftover oxygen so the ECU can hold the mixture at λ = 1. The <b>three-way catalytic converter</b> then deals with the three main pollutants: carbon monoxide → CO₂, unburnt hydrocarbons → CO₂ and water, nitrogen oxides → nitrogen. It must be hot (above roughly 250–300 °C) to work. The rear sensor checks the catalyst is doing its job, and the <b>silencer</b> damps the pressure waves to cut the noise.',
+    act:'Compare the two oxygen sensors in the panel: the front one switches back and forth as the ECU trims the mixture, while the rear one stays steady because the catalyst stores and releases oxygen.',
+    ctrl:`<div class="read" id="live"></div>`,
+    setup:() => { base({ show:['exh'], focus:-1 }); setSpeed(.4); },
+    tick:() => { const up = .45 + .4 * Math.tanh(6 * Math.sin(tt * 2 * Math.PI * .8)), rpm = S.mode === 'run' ? S.rpm : 0;
+      live([['Exhaust pulses', (rpm * 4 / 2 / 60).toFixed(1) + ' per second'], ['Front O₂ sensor', up.toFixed(2) + ' V (switching)'],
+        ['Rear O₂ sensor', (.66 + .015 * Math.sin(tt * .7)).toFixed(2) + ' V (steady)'], ['Mixture', 'λ ≈ 1.00'], ['Catalyst', 'hot, working']]); },
+    q:['Why must the mixture stay very close to λ = 1 for a three-way catalyst?', ['A lean mixture melts it', 'It has to oxidise CO and HC and also reduce NOx, and it can only do all three near the stoichiometric ratio', 'A rich mixture makes the engine louder'], 1,
+      'With spare oxygen (lean) the NOx can’t be reduced; with too little oxygen (rich) the CO and HC can’t all be oxidised. Only in a narrow window around λ = 1 does it clean up all three efficiently.'] },
+  { t:'12 · Steering', obj:'See how turning the wheel steers the car.', view:'steering',
+    hl:['steeringwheel', 'column', 'rack', 'tierod', 'knuckle'],
+    body:'Turning the <b>steering wheel</b> spins a small pinion at the bottom of the <b>column</b>. The pinion meshes with a toothed <b>rack</b> that slides sideways, pushing and pulling the <b>tie rods</b> attached to arms on each front wheel. The overall ratio is <b>15:1</b>, so lock to lock is about 2.8 turns. The arms are angled (<b>Ackermann geometry</b>) so the <b>inside wheel turns further</b> than the outside one, letting both front wheels roll around the same turning centre without scrubbing. Most cars add power assistance; this model leaves it out.',
+    act:'Drag the steering slider and compare the inside and outside wheel angles in the panel.',
+    ctrl:`<label style="display:block;font-size:12px">Steering wheel: <span id="swv">straight ahead</span><input id="sw" type="range" min="-500" max="500" step="5" value="0" style="width:100%"></label><div class="read" id="live"></div>`,
+    setup:() => { base({ show:['steer', 'susp'], focus:-1 }); setSpeed(.4); },
+    bind:() => { const sw = document.getElementById('sw'); sw.oninput = () => { S.steer = -sw.value; } },
+    tick:() => { const a = ackermann(), sw = S.steer, dir = sw > 0 ? 'left' : 'right';
+      const el = document.getElementById('swv'); if (el) el.textContent = sw ? `${Math.abs(sw)}° ${dir}` : 'straight ahead';
+      live([['Rack travel', (Math.abs(sw * DEG * PINION_R) * 10).toFixed(0) + ' mm'], ['Inside wheel', (a.inner / DEG).toFixed(1) + '°'], ['Outside wheel', (a.outer / DEG).toFixed(1) + '°'],
+        ['Turn radius (rear-axle centre)', isFinite(a.R) ? (a.R / 100).toFixed(1) + ' m' : '—'], ['Turning circle (outer front wheel)', isFinite(a.circle) ? (a.circle / 100).toFixed(1) + ' m' : '—']]); },
+    q:['In a left turn, which front wheel turns through the larger angle?', ['The right one, because it is on the outside', 'The left one, because it follows the tighter circle', 'Both turn exactly the same amount'], 1,
+      'The inside wheel follows a smaller circle around the turning centre, so it needs a larger angle. At full lock here: about 38° inside versus 30° outside.'] },
+  { t:'13 · Braking', obj:'See how a light push on the pedal stops a 2-tonne car.', view:'brakes',
+    hl:['brakepedal', 'booster', 'mastercyl', 'brakeline', 'caliper', 'brakedisc'],
+    body:'The <b>brake pedal</b> is a 4:1 lever pushing on the vacuum <b>booster</b>, which adds about 3 times more force, then on the <b>master cylinder</b>. Brake fluid hardly compresses, so that pressure reaches every <b>caliper</b> equally through the <b>brake lines</b> (Pascal’s principle). Each caliper piston has a much larger area than the master cylinder’s, so it clamps the pads on the disc with many times the force. Friction turns the car’s kinetic energy into heat. There are two independent circuits (front and rear here), so one leak can’t take away all the braking.',
+    act:'Move the pedal force slider and watch the pressure, clamping force and deceleration. Beyond about 0.95 g the tyres can’t grip any harder, and ABS takes over.',
+    ctrl:`<label style="display:block;font-size:12px">Pedal force: <span id="pfv">0 N</span><input id="pf" type="range" min="0" max="500" step="10" value="0" style="width:100%"></label><div class="read" id="live"></div>`,
+    setup:() => { base({ show:['brake', 'int'], focus:-1 }); setSpeed(.4); },
+    bind:() => { const pf = document.getElementById('pf'); pf.oninput = () => { S.brakeF = +pf.value; } },
+    tick:() => { const b = brakeCalc(), el = document.getElementById('pfv'); if (el) el.textContent = S.brakeF + ' N';
+      live([['Force into master cylinder', (S.brakeF * BRK.pedal * BRK.boost).toFixed(0) + ' N'], ['Line pressure (front / rear)', `${b.p.toFixed(0)} / ${b.pr.toFixed(0)} bar`],
+        ['Clamping force, each front caliper', (b.clamp / 1000).toFixed(1) + ' kN'], ['Front share of braking', b.share ? Math.round(b.share * 100) + '%' : '—'],
+        ['Deceleration (2,000 kg car)', b.abs ? `${BRK.grip.toFixed(2)} g (ABS active)` : b.a.toFixed(2) + ' g', b.abs],
+        ['Stopping distance from 100 km/h', isFinite(b.dist) ? b.dist.toFixed(0) + ' m (braking only)' : '—']]); },
+    q:['The master cylinder piston has an area of 3.9 cm² and a front caliper piston 25.5 cm². Why does the caliper piston push harder?', ['The fluid gets compressed', 'The same pressure acts on a larger area, so the force is larger', 'The brake lines amplify the pressure'], 1,
+      'Force = pressure × area. With 25.5 ÷ 3.9 ≈ 6.6 times the area, the caliper piston pushes about 6.6 times harder, but it moves 6.6 times less distance, so energy is conserved.'] },
+  { t:'14 · Suspension', obj:'See how springs and dampers deal with a bump.', view:'suspension',
+    hl:['strut', 'spring', 'damper', 'lowerarm', 'axlehousing', 'trailinglink', 'panhard'],
+    body:'Each wheel can move up and down without moving the whole car. At the front, a <b>MacPherson strut</b> combines a coil <b>spring</b> and a <b>damper</b> and also forms the steering pivot; a <b>lower arm</b> locates the bottom of the wheel. At the rear, the <b>live axle</b> carrying the differential sits on coil springs, held in place by <b>trailing links</b> and a <b>Panhard rod</b>. The spring stores the energy of a bump and the damper turns it into heat. Here the body bounces at about <b>1.2 Hz</b> with a damping ratio ζ ≈ 0.3, a comfortable saloon setting that settles within about one bounce.',
+    act:'Press <b>Hit a bump</b> to see how the body responds (the wheel’s own movement isn’t shown). Then switch on <b>Worn dampers</b> and try again, and compare the two curves.',
+    ctrl:`<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="bump">Hit a bump</button><button id="worn">Worn dampers</button></div>
+      <canvas id="plot" width="600" height="160" style="width:100%;height:80px;margin-top:8px;background:#0f141c;border-radius:6px"></canvas><div class="read" id="live"></div>`,
+    setup:() => { base({ show:['susp'], bodyOn:true, focus:-1 }); setSpeed(.4); },
+    bind:() => { document.getElementById('bump').onclick = () => { S.bumpT = 0; };
+      document.getElementById('worn').onclick = e => { S.wornDamper = !S.wornDamper; e.target.classList.toggle('on', S.wornDamper); }; },
+    tick:() => { drawPlot(); const z = S.wornDamper ? .06 : .3, k = 500 * (2 * Math.PI * 1.2) ** 2;
+      live([['Natural frequency', '1.2 Hz'], ['Damping ratio ζ', z.toFixed(2) + (S.wornDamper ? ' (worn)' : ''), S.wornDamper],
+        ['Spring rate per corner (500 kg)', (k / 1000).toFixed(1) + ' kN/m'], ['Damping per corner', (2 * z * Math.sqrt(k * 500)).toFixed(0) + ' N·s/m'],
+        ['Body movement now', (S.heave * 10).toFixed(0) + ' mm']]); },
+    q:['What is the damper’s job?', ['To hold the car’s weight up', 'To turn the energy of bouncing into heat so the body stops moving', 'To keep the wheels pointing straight'], 1,
+      'Springs carry the weight and store energy; without damping the body would keep bouncing at its natural frequency. The damper forces oil through small valves, turning the motion into heat.'] },
 ];
 
 /* ---------- FAULT LAB: deterministic teaching scenarios ---------- */
@@ -685,17 +1103,41 @@ const FAULTS = [
     inspect:['clutchdisc', 'pressureplate', 'flywheel'],
     opts:['Wrong final-drive ratio fitted', 'Misfiring cylinder', 'Worn, slipping clutch', 'Under-inflated tyres'], ans:2,
     why:'Engine speed and road speed no longer match the gear ratios: the clutch disc turns slower than the flywheel. Compare the pressure plate (engine speed) with the clutch disc in the gearbox view. The friction material is worn, so the springs can’t clamp it hard enough. A wrong final drive would give a constant (not varying) mismatch with no smell.' },
+  { t:'Cranks normally but won’t start', sym:'The engine turns over at a healthy speed, but it never fires. The driver didn’t hear the usual hum from the back of the car when switching on.',
+    setup:() => { base({ mode:'crank', focus:-1, show:['fuel'], elec:true }); S.pumpFault = true; S.rail = 0; setSpeed(.4); flyTo(...VIEWS.fuel); setHighlight([]); },
+    read:[['Battery while cranking', '10.4 V'], ['Cranking speed', '200 rpm'], ['Spark at plugs', 'strong, regular'], ['Fuel rail pressure', '0.0 bar (should be 3.5)', 1], ['Pump hum at key-on', 'none', 1], ['Spark plugs when removed', 'dry', 1]],
+    inspect:['fuelpump', 'fueltank', 'fuelline', 'fuelrail'],
+    opts:['Failed fuel pump (or its fuse or relay)', 'Weak battery', 'Faulty spark plug on cylinder 3', 'Slipping clutch'], ans:0,
+    why:'The starter, battery and ignition are all fine: 200 rpm cranking, 10.4 V and a strong spark. Zero rail pressure, no priming hum and dry plugs mean no fuel is arriving. Check the cheap things first (fuse and relay), then whether the pump gets 12 V at the tank connector.' },
+  { t:'Overheating with a cold top hose', sym:'The temperature gauge climbs into the red after a few minutes, even at idle. The fan is running, but the top radiator hose feels cool.',
+    setup:() => { base({ show:['cool'], focus:-1 }); S.thermoFault = true; S.temp = 104; setSpeed(.4); flyTo(...VIEWS.cooling); setHighlight([]); },
+    read:[['Coolant temperature', '118 °C and rising', 1], ['Top radiator hose', 'cool to the touch', 1], ['Expansion tank level', 'at MAX'], ['Radiator fan', 'running'], ['Cabin heater', 'blowing hot'], ['Exhaust smoke / oil', 'no white smoke, oil clean']],
+    inspect:['thermostat', 'hose', 'radiator'],
+    opts:['Thermostat stuck shut', 'Low coolant level', 'Failed radiator fan', 'Blown head gasket'], ans:0,
+    why:'Coolant is full (so not a low level) and the fan is running (so not the fan, which can’t help anyway if hot coolant never reaches the radiator). A cool top hose on an overheating engine means coolant isn’t leaving the engine: the thermostat isn’t opening. Watch the model: coolant only circulates in the engine loop. The hot heater shows the pump is still moving coolant, and with no white smoke or milky oil a head gasket is unlikely.' },
+  { t:'Soft pedal, weak braking', sym:'The brake pedal sinks much further than usual and the car takes longer to stop. A fluid warning light is on.',
+    setup:() => { base({ show:['brake', 'int'], focus:-1 }); S.brakeLeak = true; S.brakeF = 250; setSpeed(.4); flyTo(...VIEWS.brakes); setHighlight([]); },
+    read:[['Pedal travel', 'sinks almost to the floor', 1], ['Front line pressure at 250 N', '78 bar (normal)'], ['Rear line pressure', '0 bar', 1], ['Fluid reservoir', 'below MIN', 1], ['Inside left rear wheel', 'wet with fluid', 1], ['Pad thickness', '7 mm (good)']],
+    inspect:['brakeline', 'mastercyl', 'caliper'],
+    opts:['Fluid leak in the rear brake circuit', 'Worn brake pads', 'Warped front discs', 'Seized handbrake'], ans:0,
+    why:'The system has two separate circuits. The front still builds normal pressure, which is why the car still stops, but more weakly; the rear circuit has 0 bar, the reservoir is low and there is fluid at a rear wheel, so the rear circuit is leaking. Worn pads would squeal with a firm pedal, warped discs cause vibration, and a seized handbrake makes the brakes drag. A soft pedal is dangerous: the car should not be driven until it is fixed.' },
+  { t:'Floaty, bouncy ride', sym:'After every bump the car keeps bobbing up and down, and it feels vague over crests and in corners.',
+    setup:() => { base({ show:['susp'], bodyOn:true, focus:-1 }); S.wornDamper = true; S.autoBump = true; setSpeed(.4); flyTo(...VIEWS.suspension); setHighlight([]); },
+    read:[['Bounce test (push one corner down)', 'bounces 3–4 times', 1], ['Ride height', 'normal, level'], ['Damper bodies', 'oily, wet', 1], ['Tyre pressures', '2.4 bar all round (correct)'], ['Coil springs', 'intact, no cracks']],
+    inspect:['damper', 'strut', 'spring'],
+    opts:['Worn-out dampers (shock absorbers)', 'Broken coil spring', 'Under-inflated tyres', 'Worn steering rack'], ans:0,
+    why:'A broken spring would make that corner sit low, but the ride height is normal. The dampers have leaked their oil, so nothing removes the energy and the body keeps bouncing at its natural frequency of about 1.2 Hz. Healthy dampers (ζ ≈ 0.3) settle it within about one bounce. Worn dampers also cut grip, because the tyres bounce off the road.' },
 ];
 
 /* ---------- PROGRESS (this browser only) ---------- */
 let prog = { xp:0, done:{} };
 try { prog = JSON.parse(localStorage.getItem('itm-progress')) || prog; } catch (e) {}
 const save = () => { try { localStorage.setItem('itm-progress', JSON.stringify(prog)); } catch (e) {} };
-const RANK = xp => xp >= 100 ? 'Junior Automotive Engineer' : xp >= 60 ? 'Mechanical Apprentice' : xp >= 20 ? 'Automotive Explorer' : 'Automotive Beginner';
+const RANK = xp => xp >= 180 ? 'Chief Vehicle Engineer' : xp >= 120 ? 'Junior Automotive Engineer' : xp >= 60 ? 'Mechanical Apprentice' : xp >= 20 ? 'Automotive Explorer' : 'Automotive Beginner';
 
 /* ---------- PANEL RENDERING ---------- */
 const pane = document.getElementById('pane');
-let tab = 'journey', stage = 0;
+let tab = 'journey', stage = 0, labCase = -1;
 function currentHL() { return tab === 'journey' ? STAGES[stage].hl : []; }
 function quizHTML(id, q) {
   return `<div class="q" id="${id}"><p>${q[0]}</p>${q[1].map((o, k) => `<button data-k="${k}">${o}</button>`).join('')}<div class="fb"></div></div>`;
@@ -728,9 +1170,10 @@ function renderStage() {
   document.getElementById('next').onclick = () => { stage = (stage + 1) % STAGES.length; renderStage(); };
 }
 function renderLab(f) {
+  labCase = f === undefined ? -1 : f;
   if (f === undefined) {
     base({ focus:0 }); setHighlight([]); flyTo(...VIEWS.engine);
-    pane.innerHTML = `<div id="xp"></div><h2>Fault diagnosis lab</h2><p>Each case loads a fault into the reference engine. Read the symptoms and measurements, inspect the parts in 3D, then make your diagnosis.</p>` +
+    pane.innerHTML = `<div id="xp"></div><h2>Fault diagnosis lab</h2><p>Each case loads a fault into the reference car. Read the symptoms and measurements, inspect the parts in 3D, then make your diagnosis.</p>` +
       FAULTS.map((x, i) => `<button style="display:block;width:100%;text-align:left;margin:6px 0" data-f="${i}">${prog.done['fault' + i] ? '✓ ' : ''}Case ${i + 1}: ${x.t}</button>`).join('') +
       `<p class="fb">Simulated teaching scenarios with illustrative readings, not data from a real vehicle.</p>`;
     xpLine(); pane.querySelectorAll('[data-f]').forEach(b => b.onclick = () => renderLab(+b.dataset.f)); return;
@@ -752,7 +1195,8 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
 });
 renderStage();
 window.__lab = { THREE, S, P, scene, camera, controls, parts, pistons, rods, crankPins, valvesI, valvesE, gas, plugs, outGears, cams, wheels,
-  advance, jumpTo, pose, cycleOf, pistonPin, STAGES, FAULTS, INFO, VIEWS, flyTo, renderer, CYL_X, DECK, CROWN };
+  advance, jumpTo, pose, cycleOf, pistonPin, STAGES, FAULTS, INFO, VIEWS, flyTo, renderer, CYL_X, DECK, CROWN,
+  ackermann, brakeCalc, BRK, tieRods, rackBar, suspDyn, SYS, applyVis, sim, flows, swSpin, FRONT_AXLE, REAR_AXLE, TRACK, WB, PINION_R, calipers, injectors, pedals, lever, gBody, propA, propB };
 </script>
 </body>
 </html>
