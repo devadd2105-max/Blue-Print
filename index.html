@@ -299,7 +299,7 @@ const gElec = G('electrical');
 mk(new THREE.BoxGeometry(24, 18, 14), mat(0x22262c, { m:0.1, r:0.7 }), 'battery', gElec).position.set(34, 8, -38);
 mk(new THREE.CylinderGeometry(1, 1, 2, 12), mat(RED), 'battery', gElec).position.set(42, 18, -42);
 mk(new THREE.CylinderGeometry(1, 1, 2, 12), mat(0x111111), 'battery', gElec).position.set(26, 18, -42);
-const STARTER = new THREE.Vector3(REAR - 2.2, -10.5, 11.6);
+const STARTER = new THREE.Vector3(REAR - 2.2, -10.5, 11.27);   // 15.4 from crank axis = ring 14 + pinion 1.4
 mk(cylX({ r:3.6, h:13, s:24 }), mat(0x4c5561, { m:0.7 }), 'starter', gElec).position.set(REAR + 7, STARTER.y, STARTER.z);
 mk(cylX({ r:2, h:7, s:16 }), mat(0x8c939c), 'solenoid', gElec).position.set(REAR + 7, STARTER.y + 5, STARTER.z);
 const starterPinion = mk(gearGeo(1.4, 10, 1.6), mat(0xd0d6dd), 'starterpinion', gElec);
@@ -436,7 +436,7 @@ const VIEWS = {
   get engine() { return fitBox(boxOf(['block', 'head', 'sump', 'flywheel']), [1, .6, 1]); },
   get cyl1() { return fitBox(cylBounds(0), [1, .35, 1]); },
   get electrical() { return fitBox(boxOf(['battery', 'ecu', 'starter', 'block']), [.25, 1, .9]); },
-  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [.55, -.3, .8]); },
+  get starter() { return fitBox(boxOf(['starter', 'solenoid', 'ringgear']), [.3, .6, .75]); },
   get gearbox() { return fitBox(boxOf(['flywheel', 'clutchdisc', 'gearcase']), [.3, .45, 1]); },
   get drivetrain() { return fitBox(boxOf(['block', 'gearcase', 'propshaft', 'diffhousing', 'tyre']), [.35, .8, 1]); },
   get car() { const b = new THREE.Box3().setFromObject(gBody); return fitBox(b, [.9, .6, 1]); },
@@ -499,7 +499,8 @@ function updateReadout() {
 /* ---------- TOP BUTTONS ---------- */
 document.getElementById('bXray').onclick = () => { S.xray = !S.xray; applyXray(); };
 document.getElementById('bExplode').onclick = e => { S.explodeT = S.explodeT ? 0 : 1; e.target.classList.toggle('on', !!S.explodeT); };
-document.getElementById('bBody').onclick = e => { gBody.visible = !gBody.visible; e.target.classList.toggle('on', gBody.visible); if (gBody.visible) flyTo(...VIEWS.car); };
+document.getElementById('bBody').onclick = e => { gBody.visible = !gBody.visible; e.target.classList.toggle('on', gBody.visible);
+  if (gBody.visible) wheels.forEach(w => w.g.visible = true); if (gBody.visible) flyTo(...VIEWS.car); };
 document.getElementById('bReset').onclick = () => flyTo(...VIEWS.engine);
 
 /* ---------- LOOP ---------- */
@@ -576,7 +577,8 @@ function jumpTo(a) { let d = a - S.a; if (d > 360) d -= 720; if (d < -360) d += 
 function clearFaults() { Object.assign(S, { weakBattery:false, misfire:-1, slipFault:false, moving:false }); }
 function base(o) {
   clearFaults();
-  const { elec = false, ...rest } = o || {}; gElec.visible = elec;
+  const { elec = false, wheelsOn = false, ...rest } = o || {}; gElec.visible = elec;
+  wheels.forEach(w => w.g.visible = wheelsOn || gBody.visible);
   Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1 }, rest);
   bPlay.textContent = S.playing ? '❚❚' : '▶'; bRev.textContent = '◀';
   cylBtns.forEach(x => x.classList.toggle('on', +x.dataset.i === S.focus));
@@ -632,7 +634,7 @@ const STAGES = [
     act:'Pick a gear and watch the output shaft speed change. Then lower the clutch slider: the engine keeps turning but drive stops.',
     ctrl:`<div style="display:flex;gap:4px;flex-wrap:wrap" id="gears"></div>
       <label style="display:block;margin-top:10px;font-size:12px">Clutch engagement <span id="cv">100%</span><input id="clutch" type="range" min="0" max="1" step=".01" value="1" style="width:100%"></label>`,
-    setup:() => { base({ gear:0, focus:-1 }); setSpeed(1); },
+    setup:() => { base({ gear:0, focus:-1, wheelsOn:true }); setSpeed(1); },
     bind:() => {
       const box = document.getElementById('gears');
       ['N', 1, 2, 3, 4, 5].forEach((g, i) => { const b = document.createElement('button'); b.textContent = g;
@@ -647,7 +649,7 @@ const STAGES = [
     body:'The <b>propshaft</b> carries drive to the rear axle. The <b>pinion</b> turns the drive through 90° into the <b>crown wheel</b> and reduces it again by the 3.9:1 final drive. The <b>differential</b> lets the left and right wheels turn at different speeds in corners. The tyres push back against the road, and that push moves the car.',
     act:'Change gear, watch the road speed in the timeline readout, and toggle <b>Body</b> to see the layout inside the car.',
     ctrl:`<div style="display:flex;gap:4px;flex-wrap:wrap" id="gears"></div>`,
-    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true }); setSpeed(1); },
+    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true, wheelsOn:true }); setSpeed(1); },
     bind:() => { const box = document.getElementById('gears');
       [1, 2, 3, 4, 5].forEach((g, i) => { const b = document.createElement('button'); b.textContent = g; b.classList.toggle('on', i === S.gear);
         b.onclick = () => { S.gear = i; [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }); },
@@ -670,7 +672,7 @@ const FAULTS = [
     opts:['Low compression in every cylinder', 'Faulty spark plug or coil on cylinder 3', 'Slipping clutch', 'Weak battery'], ans:1,
     why:'Only cylinder 3 is misfiring, and its exhaust is cold, so no fuel is burning there. Compression is even across all cylinders, so the mechanics are fine. Watch cylinder 3: it never gets an orange power flash. The usual fix is to swap the coil to another cylinder to see if the misfire follows it, then replace the plug or coil.' },
   { t:'Revs rise, car barely speeds up', sym:'Under hard acceleration the rev counter climbs, but the car gains speed slowly. There is a burning smell after a hill start.',
-    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true }); S.slipFault = true; setSpeed(1); flyTo(...VIEWS.gearbox); setHighlight([]); },
+    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true, wheelsOn:true }); S.slipFault = true; setSpeed(1); flyTo(...VIEWS.gearbox); setHighlight([]); },
     read:[['Engine speed', '2500 rpm'], ['Gear', '3rd (1.4:1)'], ['Expected road speed', '≈ 54 km/h'], ['Actual road speed', '≈ 30 km/h', 1], ['Misfires', 'none'], ['Smell', 'burnt friction material', 1]],
     inspect:['clutchdisc', 'pressureplate', 'flywheel'],
     opts:['Wrong final-drive ratio fitted', 'Misfiring cylinder', 'Worn, slipping clutch', 'Under-inflated tyres'], ans:2,
