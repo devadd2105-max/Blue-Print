@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ignition to Motion — Interactive Engine Lab</title>
+<meta name="claude:search" content="An interactive 3D automotive engineering lab showing a four-cylinder petrol engine and drivetrain whose motion is calculated from real crank geometry. Users scrub a crank-angle timeline, follow an eight-stage Ignition to Motion lesson with knowledge checks, explode or x-ray the model, and solve fault-diagnosis challenges. Dark technical workstation look, like engineering software or a virtual car cutaway.">
+<style>
+:root{--bg:#0b0e13;--panel:#121722ee;--line:#243042;--text:#dbe3ee;--mute:#8594a8;--acc:#4fb3ff;--warm:#ffa94d;--good:#5ad19a;--bad:#ff6b6b;--font:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--font);overflow:hidden}
+button{font:inherit;color:inherit;background:#1a2230;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--acc)}button.on{background:var(--acc);color:#05121f;border-color:var(--acc)}
+h2,h3{margin:0 0 6px;font-weight:600}h2{font-size:15px}h3{font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.mono{font-family:var(--mono)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#view{position:fixed;inset:0}
+#top{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:5;flex-wrap:wrap;justify-content:center}
+#badge{position:fixed;top:10px;left:10px;z-index:5;font-size:11px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;max-width:230px}
+#badge b{color:var(--warm)}
+</style>
+<canvas id="view"></canvas>
+<div id="badge"><b>Conceptual reference vehicle.</b> Not a real manufacturer's car. Geometry is illustrative; motion follows real crank-slider kinematics. <span class="mono">Bore 80 · Stroke 86 · Rod 140 mm · CR 10:1 · Firing 1-3-4-2</span></div>
+<div id="top">
+  <button id="bXray" class="on">X-ray</button>
+  <button id="bExplode">Exploded</button>
+  <button id="bBody">Body</button>
+  <button id="bReset">Reset view</button>
+</div>
+
+<style>
+#left{position:fixed;left:10px;top:96px;bottom:118px;width:330px;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;z-index:4;backdrop-filter:blur(6px)}
+#tabs{display:flex;border-bottom:1px solid var(--line)}#tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:10px}#tabs button.on{background:transparent;color:var(--acc);box-shadow:inset 0 -2px var(--acc)}
+#pane{padding:14px;overflow:auto;flex:1}
+.steps{display:flex;gap:4px;margin-bottom:12px}.steps i{flex:1;height:4px;border-radius:2px;background:var(--line)}.steps i.done{background:var(--good)}.steps i.cur{background:var(--acc)}
+.obj{font-size:12px;color:var(--acc);margin-bottom:8px}
+.q{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px}.q p{margin:0 0 8px;font-weight:600}
+.q button{display:block;width:100%;text-align:left;margin:4px 0}.q button.right{border-color:var(--good);color:var(--good)}.q button.wrong{border-color:var(--bad);color:var(--bad)}
+.fb{font-size:12px;margin-top:6px;color:var(--mute)}
+.nav{display:flex;justify-content:space-between;margin-top:14px}
+.act{margin-top:10px;padding:8px 10px;background:#0f1a28;border-left:3px solid var(--warm);font-size:13px}
+.read{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:12px;margin:8px 0;padding:8px;background:#0f141c;border-radius:6px}.read span:nth-child(even){font-family:var(--mono);text-align:right}
+.read .warn{color:var(--bad)}
+#xp{font-size:12px;color:var(--mute);margin-bottom:10px}#xp b{color:var(--good)}
+</style>
+<div id="left">
+  <div id="tabs"><button class="on" data-t="journey">Ignition → Motion</button><button data-t="lab">Fault lab</button></div>
+  <div id="pane"></div>
+</div>
+
+<style>
+#info{position:fixed;right:10px;top:96px;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;z-index:4;display:none}
+#info p{margin:6px 0;font-size:13px}#info .x{position:absolute;right:8px;top:6px;padding:2px 8px}
+#info .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:4px;background:#2a2112;color:var(--warm);margin-bottom:6px}
+#hint{position:fixed;right:10px;top:96px;width:220px;font-size:12px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;z-index:3}
+</style>
+<div id="hint">Drag to rotate · scroll/pinch to zoom · right-drag to pan · click any part to inspect it.</div>
+<div id="info"><button class="x" id="infoX">×</button><div id="infoBody"></div></div>
+
+<style>
+#time{position:fixed;left:10px;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;z-index:4}
+#trow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#slider{flex:1;min-width:200px;accent-color:var(--acc)}
+#readout{font-family:var(--mono);font-size:12px;color:var(--mute);min-width:250px}
+#cyl{display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.cy{font-size:12px;padding:4px 8px;min-width:118px;text-align:left}
+.cy .st{display:block;font-size:11px;font-family:var(--mono)}
+.s-INTAKE{color:#6fc3ff}.s-COMPRESSION{color:#c9a6ff}.s-POWER{color:#ff8a4d}.s-EXHAUST{color:#9aa5b1}
+select{background:#1a2230;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px}
+@media (max-width:820px){#left{top:auto;bottom:150px;width:auto;right:10px;height:38vh}#hint{display:none}#info{top:auto;bottom:150px;left:10px;right:10px;width:auto;z-index:6}#badge{display:none}#top{top:8px}}
+</style>
+<div id="time">
+  <div id="trow">
+    <button id="bRev" title="Reverse">◀</button><button id="bPlay" title="Play/Pause">❚❚</button>
+    <select id="speed"><option value="0.05">0.05×</option><option value="0.15">0.15×</option><option value="0.4" selected>0.4×</option><option value="1">1×</option><option value="3">3×</option></select>
+    <input id="slider" type="range" min="0" max="720" step="0.5" value="0">
+    <div id="readout"></div>
+  </div>
+  <div id="cyl"><span style="font-size:12px;color:var(--mute)">Focus cylinder:</span></div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- ENGINE PARAMETERS (illustrative, internally consistent) ----------
+   Units: 1 scene unit = 10 mm. Bore 80 mm, stroke 86 mm (crank radius 43 mm),
+   con-rod 140 mm centre-to-centre, CR 10:1, firing order 1-3-4-2. */
+const P = { bore:8.0, r:4.3, l:14.0, pitch:9.2, cr:10, rpmIdle:800, rpmDrive:2500,
+  ratios:[3.6,2.1,1.4,1.0,0.8], final:3.9, tyreR:31 };
+const CYL_X = [13.8, 4.6, -4.6, -13.8];          // cylinder 1 at the front (+X)
+const THROW = [0, 180, 180, 0];                   // crankpin phase per cylinder
+const CYCLE_OFF = [0, 540, 180, 360];             // 1-3-4-2 firing, 180° apart
+const PIN_TDC = P.r + P.l;                        // gudgeon-pin height at TDC
+const CROWN = 2.6;                                // pin -> crown
+const DECK = PIN_TDC + CROWN + 0.96;              // underside of cylinder head (clearance)
+
+/* ---------- RENDERER / SCENE ---------- */
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0e13);
+scene.fog = new THREE.Fog(0x0b0e13, 300, 900);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+const HOME = { pos:new THREE.Vector3(48, 34, 62), tgt:new THREE.Vector3(-2, 8, 0) };
+function resetView(){ camera.position.copy(HOME.pos); controls.target.copy(HOME.tgt); }
+resetView();
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x1a1410, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(60, 120, 80); scene.add(key);
+const rim = new THREE.DirectionalLight(0x4fb3ff, 0.9); rim.position.set(-120, 40, -80); scene.add(rim);
+
+/* ---------- PART REGISTRY ---------- */
+const parts = {};               // key -> [meshes]
+const pickables = [];
+const shells = [];              // meshes that go see-through in X-ray mode
+function mat(color, o = {}) {
+  return new THREE.MeshStandardMaterial({ color, metalness:o.m ?? 0.6, roughness:o.r ?? 0.4,
+    transparent:!!o.t, opacity:o.t ?? 1, side:o.ds ? THREE.DoubleSide : THREE.FrontSide, depthWrite:!o.t });
+}
+function mk(geo, material, partKey, parent, shell = false) {
+  const m = new THREE.Mesh(geo, material.clone());
+  m.userData.part = partKey;
+  (parts[partKey] ||= []).push(m);
+  pickables.push(m);
+  if (shell) { m.userData.shellOpacity = material.opacity; shells.push(m); }
+  parent.add(m);
+  return m;
+}
+const STEEL = 0x9aa6b4, ALU = 0x8d99a6, DARK = 0x3a4250, COPPER = 0xc8814a, RED = 0xb84040;
+const G = n => { const g = new THREE.Group(); g.name = n; scene.add(g); g.userData.base = new THREE.Vector3(); return g; };
+const cylX = g => new THREE.CylinderGeometry(g.r, g.r, g.h, g.s || 32).rotateZ(Math.PI / 2); // axis along X
+
+/* ---------- ENGINE BLOCK & HEAD (shells) ---------- */
+const gBlock = G('block'), gHead = G('head'), gSump = G('sump');
+const blockLen = 4 * P.pitch + 3, blockH = DECK + 2;
+mk(new THREE.BoxGeometry(blockLen, blockH, 15), mat(ALU, { t:0.9, ds:true, m:0.3, r:0.6 }), 'block', gBlock, true)
+  .position.set(0, blockH / 2 - 2, 0);
+CYL_X.forEach(x => mk(new THREE.CylinderGeometry(P.bore/2 + .15, P.bore/2 + .15, P.l, 32, 1, true),
+  mat(0x6b7684, { t:0.35, ds:true }), 'bore', gBlock, true).position.set(x, DECK - P.l/2, 0));
+mk(new THREE.BoxGeometry(blockLen, 9, 16), mat(0x5c6672, { t:0.9, ds:true, m:0.3, r:0.6 }), 'head', gHead, true)
+  .position.set(0, DECK + 4.5, 0);
+mk(new THREE.BoxGeometry(blockLen + 1, 2, 17), mat(0x262c35, { t:0.9, ds:true }), 'head', gHead, true)
+  .position.set(0, DECK + 10, 0);
+mk(new THREE.BoxGeometry(blockLen - 2, 7, 13), mat(0x2f353f, { t:0.9, ds:true, m:0.2, r:0.7 }), 'sump', gSump, true)
+  .position.set(0, -8.5, 0);
+
+/* ---------- CRANKSHAFT ---------- */
+const gCrank = G('crank');
+mk(cylX({ r:1.6, h:blockLen + 6 }), mat(STEEL), 'crankshaft', gCrank);
+const crankPins = [];
+CYL_X.forEach((x, i) => {
+  const throwG = new THREE.Group(); throwG.rotation.x = THREE.MathUtils.degToRad(THROW[i]); gCrank.add(throwG);
+  [-1.9, 1.9].forEach(dx => {
+    const web = mk(new THREE.BoxGeometry(1.1, P.r + 5, 6), mat(STEEL), 'crankshaft', throwG);
+    web.position.set(x + dx, P.r / 2 - 1, 0);                                   // web toward pin, counterweight below
+  });
+  const pin = mk(cylX({ r:1.5, h:3.6 }), mat(0xc0c8d2, { m:0.8, r:0.25 }), 'crankshaft', throwG);
+  pin.position.set(x, P.r, 0); crankPins.push(pin);
+});
+
+/* ---------- PISTONS, RODS, CHAMBERS, VALVES, PLUGS ---------- */
+const gPist = G('pistons'), gRods = G('rods'), gValve = G('valvetrain');
+const pistons = [], rods = [], gas = [], plugs = [], valvesI = [], valvesE = [];
+const ROD_GEO = new THREE.BoxGeometry(1.1, P.l, 1.6).translate(0, P.l / 2, 0);
+CYL_X.forEach((x, i) => {
+  const p = new THREE.Group(); gPist.add(p);
+  mk(new THREE.CylinderGeometry(P.bore/2 - .1, P.bore/2 - .1, 5.5, 32), mat(0xd7dde5, { m:0.7, r:0.3 }), 'piston', p).position.y = CROWN - 2.75;
+  [CROWN - .8, CROWN - 1.6].forEach(y => mk(new THREE.TorusGeometry(P.bore/2 - .05, .12, 6, 40).rotateX(Math.PI/2),
+    mat(0x333a44), 'rings', p).position.y = y);
+  mk(cylX({ r:.6, h:P.bore - 1.5, s:12 }), mat(STEEL), 'piston', p);
+  pistons.push(p);
+  const rod = mk(ROD_GEO, mat(0x7f8b99, { m:0.7 }), 'conrod', gRods); rods.push(rod);
+  const gm = mk(new THREE.CylinderGeometry(P.bore/2 - .2, P.bore/2 - .2, 1, 32).translate(0, .5, 0),
+    new THREE.MeshBasicMaterial({ color:0x4fb3ff, transparent:true, opacity:0.0, depthWrite:false }), 'chamber', gBlock);
+  gm.position.x = x; gas.push(gm);
+  const plug = mk(new THREE.CylinderGeometry(.5, .5, 6, 12), mat(0xe8e2d6, { m:0.1, r:0.5 }), 'sparkplug', gHead);
+  plug.position.set(x, DECK + 5, 0);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(.7, 12, 12), new THREE.MeshBasicMaterial({ color:0xfff1b8, transparent:true, opacity:0 }));
+  tip.position.set(x, DECK + .3, 0); gHead.add(tip); plugs.push(tip);
+  const valve = (z, list, key, col) => {
+    const v = new THREE.Group(); v.position.set(x, 0, z); gValve.add(v);
+    mk(new THREE.CylinderGeometry(1.5, 1.1, .4, 24), mat(col), key, v).position.y = .2;
+    mk(new THREE.CylinderGeometry(.3, .3, 7.5, 8).translate(0, 4, 0), mat(col), key, v);
+    mk(new THREE.CylinderGeometry(.9, .9, 2.5, 10, 6, true), mat(0x7a5c3a, { ds:true }), 'valvespring', v).position.y = 5.6;
+    list.push(v);
+  };
+  valve(-2.2, valvesI, 'intakevalve', 0x9fc7e8); valve(2.2, valvesE, 'exhaustvalve', 0xc9a07a);
+});
+
+/* ---------- CAMSHAFTS (DOHC) & TIMING CHAIN ---------- */
+const CAM_Y = DECK + 8.4;
+const cams = [];
+[-2.2, 2.2].forEach((z, k) => {
+  const g = new THREE.Group(); g.position.set(0, CAM_Y, z); gValve.add(g);
+  mk(cylX({ r:.7, h:blockLen + 2, s:12 }), mat(STEEL), 'camshaft', g);
+  const lobes = CYL_X.map(x => {
+    const lg = new THREE.Group(); lg.position.x = x; g.add(lg);
+    const lobe = mk(new THREE.CylinderGeometry(1.4, 1.4, 1.6, 24).rotateZ(Math.PI/2).scale(1, 1.45, 1).translate(0, -.6, 0),
+      mat(0xb9c2cc, { m:0.8, r:0.25 }), 'camshaft', lg);
+    return lg;
+  });
+  const spr = mk(cylX({ r:3, h:.6 }), mat(DARK), 'timing', g); spr.position.x = blockLen / 2 + 2;
+  cams.push({ g, lobes, kind:k ? 'E' : 'I' });
+});
+const crankSpr = mk(cylX({ r:1.5, h:.6 }), mat(DARK), 'timing', gCrank); crankSpr.position.x = blockLen / 2 + 2;
+const chainCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(blockLen/2 + 2, 0, -1.8), new THREE.Vector3(blockLen/2 + 2, CAM_Y, -5.4),
+  new THREE.Vector3(blockLen/2 + 2, CAM_Y + 3.2, 0), new THREE.Vector3(blockLen/2 + 2, CAM_Y, 5.4),
+  new THREE.Vector3(blockLen/2 + 2, 0, 1.8), new THREE.Vector3(blockLen/2 + 2, -1.6, 0)], true);
+mk(new THREE.TubeGeometry(chainCurve, 120, .25, 6, true), mat(0x55606e), 'timing', gHead);
+
+/* ---------- DRIVETRAIN (front engine, rear-wheel drive reference layout) ---------- */
+const REAR = -blockLen / 2;                       // rear face of block
+const FRONT_AXLE = 8, REAR_AXLE = FRONT_AXLE - 260, WHEEL_Y = -14, TRACK = 75;
+function gearGeo(r, teeth, w) {
+  const s = new THREE.Shape(), d = Math.min(.55, r * .14), n = teeth * 4;
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * Math.PI * 2, rr = (i % 4 < 2) ? r + d / 2 : r - d / 2;
+    i ? s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  const hole = new THREE.Path(); hole.absarc(0, 0, Math.min(.7, r * .3), 0, Math.PI * 2, true); s.holes.push(hole);
+  return new THREE.ExtrudeGeometry(s, { depth:w, bevelEnabled:false }).translate(0, 0, -w / 2).rotateY(Math.PI / 2); // axis X
+}
+const gFly = G('flywheel');
+mk(cylX({ r:13.2, h:2.2, s:64 }), mat(0x6f7884, { m:0.8 }), 'flywheel', gFly);
+mk(gearGeo(14, 96, 1.8), mat(0x8c96a3, { m:0.8 }), 'ringgear', gFly);
+gFly.position.x = REAR - 2.2;
+const gClutch = G('clutch');
+mk(cylX({ r:10.5, h:.8, s:48 }), mat(0xa0855c, { m:0.2, r:0.8 }), 'clutchdisc', gClutch).position.x = REAR - 4;
+mk(cylX({ r:12, h:1.6, s:48 }), mat(0x7b8592), 'pressureplate', gClutch).position.x = REAR - 5.4;
+const bell = mk(new THREE.CylinderGeometry(9, 16, 10, 40, 1, true).rotateZ(Math.PI / 2),
+  mat(ALU, { t:0.55, ds:true, m:0.3 }), 'bellhousing', gClutch, true); bell.position.x = REAR - 4.5;
+
+const gGear = G('gearbox'), GB0 = REAR - 9, GB1 = GB0 - 34;
+mk(new THREE.BoxGeometry(36, 18, 13), mat(ALU, { t:0.75, ds:true, m:0.3 }), 'gearcase', gGear, true).position.set((GB0 + GB1) / 2, -3, 0);
+const inputShaft = mk(cylX({ r:.9, h:14, s:12 }), mat(STEEL), 'inputshaft', gGear); inputShaft.position.x = GB0 + 4;
+const outShaft = mk(cylX({ r:.9, h:30, s:12 }), mat(STEEL), 'outputshaft', gGear); outShaft.position.x = GB1 + 13;
+const layShaft = new THREE.Group(); layShaft.position.set(0, -6, 0); gGear.add(layShaft);
+mk(cylX({ r:.8, h:32, s:12 }), mat(STEEL), 'layshaft', layShaft).position.x = (GB0 + GB1) / 2;
+const cm = mk(gearGeo(2.4, 16, 1.6), mat(0xb7c0ca), 'inputshaft', gGear); cm.position.x = GB0 - 1.5;
+mk(gearGeo(3.6, 24, 1.6), mat(0xb7c0ca), 'layshaft', layShaft).position.x = GB0 - 1.5;
+const outGears = P.ratios.map((ratio, i) => {
+  const ro = 6 * (ratio / 1.5) / (1 + ratio / 1.5), rl = 6 - ro, x = GB0 - 6 - i * 5.6;
+  const og = mk(gearGeo(ro, Math.round(ro * 7), 1.4), mat(0xb7c0ca), 'gearset', gGear); og.position.x = x;
+  og.userData.ratio = ratio; og.userData.idx = i;
+  mk(gearGeo(rl, Math.round(rl * 7), 1.4), mat(0xb7c0ca), 'gearset', layShaft).position.x = x;
+  return og;
+});
+const collar = mk(cylX({ r:1.7, h:1.2, s:24 }), mat(0x4fb3ff, { m:0.3 }), 'selector', gGear);
+
+const gProp = G('propshaft');
+const propA = new THREE.Vector3(GB1 - 1, 0, 0), propB = new THREE.Vector3(REAR_AXLE + 8, WHEEL_Y, 0);
+const propLen = propA.distanceTo(propB);
+const propAxis = new THREE.Group(); gProp.add(propAxis);
+propAxis.position.copy(propA); propAxis.quaternion.setFromUnitVectors(new THREE.Vector3(-1, 0, 0), propB.clone().sub(propA).normalize());
+const propSpin = new THREE.Group(); propAxis.add(propSpin);
+mk(cylX({ r:2.6, h:propLen - 4, s:20 }), mat(0x5f6a77, { m:0.7 }), 'propshaft', propSpin).position.x = -propLen / 2;
+[-1.5, -propLen + 1.5].forEach(x => mk(new THREE.BoxGeometry(2.4, 3.8, 1.2), mat(DARK), 'ujoint', propSpin).position.x = x);
+
+const gDiff = G('diff');
+gDiff.position.set(REAR_AXLE, WHEEL_Y, 0);
+mk(new THREE.SphereGeometry(11, 32, 24), mat(0x48515d, { t:0.45, ds:true, m:0.4 }), 'diffhousing', gDiff, true);
+const pinion = mk(gearGeo(2.4, 10, 3), mat(0xc2cad3), 'pinion', gDiff); pinion.position.x = 8;
+const ringG = new THREE.Group(); gDiff.add(ringG);
+const ring = mk(gearGeo(9.3, 39, 1.8).rotateY(Math.PI / 2), mat(0xc2cad3), 'crownwheel', ringG); ring.position.z = 2.6;
+[0, Math.PI].forEach(a => mk(gearGeo(2, 10, 1.2).rotateZ(Math.PI / 2), mat(0x99a3ae), 'spidergears', ringG).position.set(0, Math.cos(a) * 3, Math.sin(a) * 3));
+
+const wheels = [];
+function wheel(x, z, driven) {
+  const g = new THREE.Group(); g.position.set(x, WHEEL_Y, z); scene.add(g); g.userData.base = g.position.clone();
+  const spin = new THREE.Group(); g.add(spin);
+  mk(new THREE.TorusGeometry(25, 6.5, 20, 64), mat(0x1c1f24, { m:0, r:0.9 }), 'tyre', spin);
+  mk(new THREE.CylinderGeometry(19, 19, 15, 48).rotateX(Math.PI / 2), mat(0x8b95a1, { m:0.9, r:0.3 }), 'wheel', spin);
+  for (let k = 0; k < 5; k++) {
+    const s = mk(new THREE.BoxGeometry(3, 15, 1.2), mat(0x2a3038), 'wheel', spin);
+    s.rotation.z = k / 5 * Math.PI * 2; s.position.set(Math.sin(-s.rotation.z) * 9, Math.cos(s.rotation.z) * 9, z > 0 ? 7.8 : -7.8);
+  }
+  mk(cylX({ r:14, h:2.2, s:40 }).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), mat(0x777f88), 'brakedisc', spin).position.z = z > 0 ? -4 : 4;
+  wheels.push({ g, spin });
+  if (driven) {
+    const len = Math.abs(z) - 10, ax = mk(new THREE.CylinderGeometry(1.5, 1.5, len, 12).rotateX(Math.PI / 2), mat(STEEL), 'axle', spin);
+    ax.position.z = z > 0 ? -len / 2 : len / 2;
+  }
+}
+wheel(FRONT_AXLE, TRACK, false); wheel(FRONT_AXLE, -TRACK, false);
+wheel(REAR_AXLE, TRACK, true); wheel(REAR_AXLE, -TRACK, true);
+
+/* ---------- ELECTRICAL: BATTERY, STARTER, ECU ---------- */
+const gElec = G('electrical');
+mk(new THREE.BoxGeometry(24, 18, 14), mat(0x22262c, { m:0.1, r:0.7 }), 'battery', gElec).position.set(34, 8, -38);
+mk(new THREE.CylinderGeometry(1, 1, 2, 12), mat(RED), 'battery', gElec).position.set(42, 18, -42);
+mk(new THREE.CylinderGeometry(1, 1, 2, 12), mat(0x111111), 'battery', gElec).position.set(26, 18, -42);
+const STARTER = new THREE.Vector3(REAR - 2.2, -10.5, 11.6);
+mk(cylX({ r:3.6, h:13, s:24 }), mat(0x4c5561, { m:0.7 }), 'starter', gElec).position.set(REAR + 7, STARTER.y, STARTER.z);
+mk(cylX({ r:2, h:7, s:16 }), mat(0x8c939c), 'solenoid', gElec).position.set(REAR + 7, STARTER.y + 5, STARTER.z);
+const starterPinion = mk(gearGeo(1.4, 10, 1.6), mat(0xd0d6dd), 'starterpinion', gElec);
+mk(new THREE.BoxGeometry(10, 3, 14), mat(0x30363f, { m:0.2 }), 'ecu', gElec).position.set(30, 12, 40);
+const cable = (pts, col, key) => mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 60, .7, 8),
+  mat(col, { m:0.1, r:0.6 }), key, gElec);
+const posCable = cable([[42, 19, -42], [40, 24, -20], [10, 4, 20], [REAR + 8, STARTER.y + 7, STARTER.z]], RED, 'cable');
+cable([[26, 19, -42], [22, 6, -20], [18, 0, -9]], 0x15181c, 'cable');
+cable([[30, 13, 40], [14, DECK + 12, 14], [0, DECK + 11, 0]], 0x3d6c8e, 'harness');
+const current = new THREE.Mesh(new THREE.SphereGeometry(1.3, 12, 12), new THREE.MeshBasicMaterial({ color:0xffe066 }));
+current.visible = false; gElec.add(current);
+const currentCurve = new THREE.CatmullRomCurve3([[42, 19, -42], [40, 24, -20], [10, 4, 20], [REAR + 8, STARTER.y + 7, STARTER.z]].map(p => new THREE.Vector3(...p)));
+
+/* ---------- BLUEPRINT BODY & GROUND ---------- */
+const gBody = G('body'); gBody.visible = false;
+const edges = (w, h, d, x, y, z) => {
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), new THREE.LineBasicMaterial({ color:0x4fb3ff, transparent:true, opacity:.45 }));
+  l.position.set(x, y, z); gBody.add(l);
+};
+edges(410, 72, 172, FRONT_AXLE - 120, -3, 0); edges(195, 60, 150, -135, 63, 0);
+const grid = new THREE.GridHelper(1200, 60, 0x1f3550, 0x152233); grid.position.y = WHEEL_Y - 31.5; scene.add(grid);
+
+/* ---------- STATE ---------- */
+const S = { a:0, playing:true, dir:1, speed:0.4, focus:0, gear:-1, clutch:1, mode:'run', rpm:P.rpmIdle,
+  explode:0, explodeT:0, xray:true, keyOn:true, slipFault:false, misfire:-1, weakBattery:false, moving:false,
+  ang:{ crank:0, clutch:0, out:0, wheel:0 } };
+const DEG = Math.PI / 180, mod = (v, m) => ((v % m) + m) % m;
+const STROKES = ['INTAKE', 'COMPRESSION', 'POWER', 'EXHAUST'];
+const strokeOf = c => STROKES[Math.floor(c / 180)];
+const cycleOf = i => mod(S.a - CYCLE_OFF[i], 720);
+function pistonPin(phi) { const s = Math.sin(phi); return P.r * Math.cos(phi) + Math.sqrt(P.l * P.l - P.r * P.r * s * s); }
+function lift(c, open, close, max = .9) {
+  const t = mod(c - open, 720) / (close - open);
+  return t < 1 ? max * Math.sin(Math.PI * t) ** 2 : 0;
+}
+const VT = { iOpen:-10, iClose:220, eOpen:500, eClose:730 };   // illustrative valve timing (crank °)
+
+/* ---------- ADVANCE: every moving part derives from one crank angle ---------- */
+function advance(d) {
+  if (S.mode === 'off') d = 0;
+  S.a = mod(S.a + d, 720);
+  const eng = (S.slipFault && S.gear >= 0) ? 0.55 : S.clutch;
+  S.ang.crank += d; S.ang.clutch += d * eng;
+  const dOut = S.gear >= 0 ? d * eng / P.ratios[S.gear] : 0;
+  S.ang.out += dOut; S.ang.wheel += dOut / P.final;
+}
+const EXPLODE = { head:[0,30,0], valvetrain:[0,44,0], pistons:[0,16,0], rods:[0,7,0], crank:[0,-12,0], sump:[0,-26,0],
+  flywheel:[-8,0,0], clutch:[-16,0,0], gearbox:[-30,0,0], propshaft:[-38,0,0], electrical:[0,6,10] };
+function pose() {
+  const a = S.a;
+  gCrank.rotation.x = a * DEG;
+  gFly.rotation.x = a * DEG;
+  const running = S.mode === 'run';
+  CYL_X.forEach((x, i) => {
+    const phi = (a + THROW[i]) * DEG, pp = pistonPin(phi), c = cycleOf(i);
+    pistons[i].position.set(x, pp, 0);
+    const cy = P.r * Math.cos(phi), cz = P.r * Math.sin(phi);
+    rods[i].position.set(x, cy, cz); rods[i].rotation.x = Math.atan2(-cz, pp - cy);
+    const crown = pp + CROWN; gas[i].position.y = crown; gas[i].scale.y = Math.max(.05, DECK - crown);
+    const gm = gas[i].material; let col = 0x4fb3ff, op = 0;
+    const fires = running && S.misfire !== i;
+    if (c < 180) { col = 0x5bb8ff; op = .28; }
+    else if (c < 360) { col = 0xa98bff; op = .2 + .4 * (c - 180) / 180; }
+    else if (c < 540) { const k = (c - 360) / 180; col = fires ? (k < .12 ? 0xfff0c0 : 0xff7a2e) : 0x8f7fb8; op = fires ? .95 - .55 * k : .3; }
+    else { col = 0x8a939e; op = .35 - .25 * (c - 540) / 180; }
+    if (S.mode === 'off' || S.explode > .05) op = 0;
+    if (S.focus >= 0 && S.focus !== i) op *= .25;
+    gm.color.setHex(col); gm.opacity = op;
+    plugs[i].material.opacity = (fires && (c > 348 && c < 366)) ? 1 : 0;
+    valvesI[i].position.y = DECK - .4 - lift(c, VT.iOpen, VT.iClose);
+    valvesE[i].position.y = DECK - .4 - lift(c, VT.eOpen, VT.eClose);
+    cams[0].lobes[i].rotation.x = -((c - (VT.iOpen + VT.iClose) / 2) / 2) * DEG;
+    cams[1].lobes[i].rotation.x = -((c - (VT.eOpen + VT.eClose) / 2) / 2) * DEG;
+  });
+  // drivetrain
+  const cA = S.ang.clutch * DEG;
+  gClutch.children.forEach(m => { if (m.userData.part !== 'bellhousing') m.rotation.x = (m.userData.part === 'pressureplate' ? a * DEG : cA); });
+  inputShaft.rotation.x = cA; cm.rotation.x = cA; layShaft.rotation.x = -cA / 1.5;
+  outGears.forEach(g => { g.rotation.x = cA / g.userData.ratio; g.material.emissive.setHex(g.userData.idx === S.gear ? 0x1b4f7a : 0); });
+  outShaft.rotation.x = S.ang.out * DEG;
+  if (S.gear >= 0) { collar.visible = true; collar.position.x = outGears[S.gear].position.x + (S.gear % 2 ? -1.6 : 1.6); }
+  else collar.visible = false;
+  propSpin.rotation.x = -S.ang.out * DEG; pinion.rotation.x = S.ang.out * DEG; ringG.rotation.z = -S.ang.wheel * DEG;
+  wheels.forEach(w => w.spin.rotation.z = -S.ang.wheel * DEG);
+  if (S.moving) grid.position.x = -mod(S.ang.wheel * DEG * 31.5, 20);
+  // starter
+  const engaged = S.mode === 'crank';
+  starterPinion.position.set(engaged ? REAR - 2.2 : REAR + .8, STARTER.y, STARTER.z);
+  starterPinion.rotation.x = -a * DEG * 10;
+  current.visible = engaged || (S.mode === 'off' && S.keyOn);
+  // explode
+  for (const k in EXPLODE) { const g = scene.getObjectByName(k); if (g) g.position.set(...EXPLODE[k].map(v => v * S.explode)); }
+}
+
+/* ---------- HIGHLIGHT / X-RAY ---------- */
+let HL = [];
+function setHighlight(keys) { HL = keys || []; }
+function paintHighlight(t) {
+  const pulse = .55 + .45 * Math.sin(t * 4);
+  for (const k in parts) parts[k].forEach(m => {
+    if (!m.material.emissive) return;
+    if (HL.includes(k)) m.material.emissive.setRGB(.12 * pulse, .45 * pulse, .8 * pulse);
+    else if (!(m.userData.part === 'gearset' && m.userData.idx === S.gear)) m.material.emissive.setHex(0);
+  });
+}
+function applyXray() {
+  shells.forEach(m => { m.material.opacity = S.xray ? (m.userData.part === 'bore' ? .06 : .1) : m.userData.shellOpacity; });
+  document.getElementById('bXray').classList.toggle('on', S.xray);
+}
+applyXray();
+
+/* ---------- CAMERA FLIGHTS ---------- */
+let fly = null;
+function flyTo(pos, tgt) { fly = { p0:camera.position.clone(), t0:controls.target.clone(), p1:new THREE.Vector3(...pos), t1:new THREE.Vector3(...tgt), k:0 }; }
+const VIEWS = {
+  engine:[[48, 34, 62], [-2, 8, 0]], cyl1:[[34, 26, 30], [13.8, 18, 0]], electrical:[[40, 46, 10], [0, 0, -6]],
+  starter:[[-6, -6, 40], [-20, -6, 6]], gearbox:[[-10, 22, 46], [-40, -2, 0]],
+  drivetrain:[[90, 180, 300], [-110, -10, 0]], car:[[160, 140, 330], [-110, 0, 0]], diff:[[-200, 30, 60], [-252, -14, 0]],
+};
+
+/* ---------- PICKING ---------- */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+canvas.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+canvas.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const r = canvas.getBoundingClientRect();
+  ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObjects(pickables, false).filter(h => {
+    let o = h.object; while (o) { if (!o.visible) return false; o = o.parent; }
+    return !(S.xray && h.object.userData.shellOpacity !== undefined) && h.object.material.opacity > .05;
+  });
+  if (hits.length) showInfo(hits[0].object.userData.part);
+});
+function showInfo(k) {
+  const d = INFO[k]; if (!d) return;
+  document.getElementById('infoBody').innerHTML = `<span class="tag">${d.sys}</span><h2>${d.name}</h2><p>${d.what}</p>` +
+    (d.how ? `<p><b>How it works:</b> ${d.how}</p>` : '') + (d.link ? `<p style="color:var(--mute)"><b>Connects to:</b> ${d.link}</p>` : '');
+  document.getElementById('info').style.display = 'block'; document.getElementById('hint').style.display = 'none';
+  setHighlight([k]);
+}
+document.getElementById('infoX').onclick = () => { document.getElementById('info').style.display = 'none'; setHighlight(currentHL()); };
+
+/* ---------- TIMELINE UI ---------- */
+const slider = document.getElementById('slider'), readout = document.getElementById('readout');
+const bPlay = document.getElementById('bPlay'), bRev = document.getElementById('bRev'), speedSel = document.getElementById('speed');
+bPlay.onclick = () => { S.playing = !S.playing; bPlay.textContent = S.playing ? '❚❚' : '▶'; };
+bRev.onclick = () => { S.dir *= -1; bRev.textContent = S.dir > 0 ? '◀' : '▶▶'; bRev.title = S.dir > 0 ? 'Reverse' : 'Forward'; };
+speedSel.onchange = () => S.speed = +speedSel.value;
+slider.addEventListener('input', () => { S.playing = false; bPlay.textContent = '▶'; let d = +slider.value - S.a; if (d > 360) d -= 720; if (d < -360) d += 720; advance(d); });
+const cylBox = document.getElementById('cyl'), cylBtns = [];
+[-1, 0, 1, 2, 3].forEach(i => {
+  const b = document.createElement('button'); b.className = 'cy'; b.dataset.i = i;
+  b.onclick = () => { S.focus = i; cylBtns.forEach(x => x.classList.toggle('on', +x.dataset.i === i)); };
+  cylBox.appendChild(b); cylBtns.push(b);
+});
+cylBtns[1].classList.add('on');
+function updateReadout() {
+  slider.value = S.a;
+  const rpm = S.mode === 'off' ? 0 : S.mode === 'crank' ? (S.weakBattery ? 60 : 200) : S.rpm;
+  let txt = `Crank ${S.a.toFixed(1).padStart(5)}° · Cam ${(S.a / 2).toFixed(1)}° · Engine ${rpm} rpm (shown in slow motion)`;
+  if (S.gear >= 0) {
+    const kmh = S.mode === 'run' ? (rpm / P.ratios[S.gear] / P.final) * 2 * Math.PI * (P.tyreR / 100) * 60 / 1000 * (S.slipFault ? .55 : S.clutch) : 0;
+    txt += ` · Gear ${S.gear + 1} (${P.ratios[S.gear]}:1 × ${P.final}) · ≈${kmh.toFixed(0)} km/h`;
+  } else txt += ' · Neutral';
+  readout.textContent = txt;
+  cylBtns.forEach(b => {
+    const i = +b.dataset.i;
+    if (i < 0) { b.innerHTML = `All<span class="st">firing 1-3-4-2</span>`; return; }
+    const st = S.mode === 'off' ? '—' : strokeOf(cycleOf(i));
+    b.innerHTML = `Cylinder ${i + 1}<span class="st s-${st}">${st}</span>`;
+  });
+}
+
+/* ---------- TOP BUTTONS ---------- */
+document.getElementById('bXray').onclick = () => { S.xray = !S.xray; applyXray(); };
+document.getElementById('bExplode').onclick = e => { S.explodeT = S.explodeT ? 0 : 1; e.target.classList.toggle('on', !!S.explodeT); };
+document.getElementById('bBody').onclick = e => { gBody.visible = !gBody.visible; e.target.classList.toggle('on', gBody.visible); if (gBody.visible) flyTo(...VIEWS.car); };
+document.getElementById('bReset').onclick = () => flyTo(...VIEWS.engine);
+
+/* ---------- LOOP ---------- */
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const clock = new THREE.Clock(); let tt = 0, curT = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05); tt += dt;
+  if (S.playing) {
+    let base = 120 * S.speed * S.dir;
+    if (S.mode === 'crank') base *= S.weakBattery ? .35 : .6;
+    if (S.mode === 'run' && S.misfire >= 0) base *= 1 + .18 * Math.sin(tt * 9);   // rough idle wobble
+    advance(base * dt);
+  }
+  S.explode += (S.explodeT - S.explode) * Math.min(1, dt * 5);
+  if (fly) { fly.k = Math.min(1, fly.k + dt * 1.2); const e = 1 - (1 - fly.k) ** 3;
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.k >= 1) fly = null; }
+  if (current.visible) { curT = (curT + dt * .5) % 1; current.position.copy(currentCurve.getPoint(curT)); }
+  pose(); paintHighlight(tt); controls.update(); updateReadout();
+  renderer.render(scene, camera);
+});
+
+/* ---------- COMPONENT KNOWLEDGE (general engineering principles; geometry is illustrative) ---------- */
+const I = (sys, name, what, how, link) => ({ sys, name, what, how, link });
+const INFO = {
+  block: I('Engine', 'Cylinder block', 'The main structure of the engine. It holds the cylinders, supports the crankshaft in its main bearings and carries coolant and oil passages.', 'Usually cast iron or aluminium alloy. It must stay rigid while combustion pressure pushes the head and crank apart on every power stroke.', 'Cylinder head, crankshaft, sump'),
+  bore: I('Engine', 'Cylinder bore', 'The precisely machined tube the piston slides in. This reference engine has an 80 mm bore.', 'Bore × stroke sets displacement: π/4 × 80² × 86 mm ≈ 432 cc per cylinder, ≈ 1.73 L for four.', 'Piston, rings, block'),
+  head: I('Engine', 'Cylinder head', 'Seals the top of the cylinders and forms the combustion chamber roof. Holds the valves, spark plugs and camshafts.', 'Intake and exhaust ports are cast into it; the head gasket seals it to the block.', 'Valves, camshafts, spark plugs, block'),
+  sump: I('Lubrication', 'Oil sump', 'The oil reservoir under the crankshaft.', 'The oil pump draws from here and pushes oil to the bearings; it drains back by gravity.', 'Crankshaft, block'),
+  crankshaft: I('Engine', 'Crankshaft', 'Converts the pistons’ up-and-down motion into rotation.', 'Each crankpin is offset 43 mm from the axis (half the 86 mm stroke). On an inline-four, pins 1 & 4 and 2 & 3 sit 180° apart, so two pistons are always rising while two fall.', 'Con-rods, flywheel, timing chain'),
+  piston: I('Engine', 'Piston', 'A moving plug that seals the cylinder and transmits gas force to the con-rod.', 'Its height here is calculated, not keyframed: y = r·cosθ + √(l² − r²·sin²θ), with r = 43 mm and l = 140 mm.', 'Con-rod (via gudgeon pin), rings, bore'),
+  rings: I('Engine', 'Piston rings', 'Spring rings in grooves around the piston.', 'The top rings seal combustion pressure; the lower oil ring scrapes oil back down the bore.', 'Piston, bore'),
+  conrod: I('Engine', 'Connecting rod', 'Links each piston to its crankpin.', 'The small end swings back and forth on the gudgeon pin; the big end rotates with the crankpin. Watch the angle change through the cycle.', 'Piston, crankshaft'),
+  chamber: I('Engine', 'Combustion chamber (gas)', 'The coloured volume shows the gas above the piston: blue intake charge, violet compressed mixture, orange burning gas, grey exhaust.', 'At TDC the gas is squeezed into about one tenth of its volume at BDC: the 10:1 compression ratio.', 'Piston, valves, spark plug'),
+  sparkplug: I('Ignition', 'Spark plug', 'Creates the spark that ignites the compressed air-fuel mixture in a petrol engine.', 'It fires slightly before TDC (here ~10° BTDC) because the flame takes time to spread; peak pressure then arrives just after TDC.', 'Ignition coil, ECU, combustion chamber'),
+  intakevalve: I('Valvetrain', 'Intake valve', 'Opens to let air-fuel mixture into the cylinder.', 'Here it opens about 10° before TDC and closes about 40° after BDC, using the momentum of the incoming air to fill the cylinder.', 'Intake camshaft, valve spring'),
+  exhaustvalve: I('Valvetrain', 'Exhaust valve', 'Opens to let burnt gas leave the cylinder.', 'Opens about 40° before BDC on the power stroke and closes just after TDC. The short time both valves are open is called overlap.', 'Exhaust camshaft, valve spring'),
+  valvespring: I('Valvetrain', 'Valve spring', 'Closes the valve again after the cam lobe passes.', 'It must be stiff enough that the valve follows the cam at high rpm without “floating”.', 'Valves, camshaft'),
+  camshaft: I('Valvetrain', 'Camshafts (DOHC)', 'Two shafts with egg-shaped lobes that push the valves open: one for intake, one for exhaust.', 'They turn at exactly half crankshaft speed, because each valve opens once every two crank revolutions (720°).', 'Timing chain, valves'),
+  timing: I('Valvetrain', 'Timing chain', 'Links crankshaft and camshafts so valves always open at the correct piston position.', 'The cam sprockets have twice the teeth of the crank sprocket, giving the 2:1 ratio.', 'Crankshaft, camshafts'),
+  flywheel: I('Drivetrain', 'Flywheel', 'A heavy disc on the end of the crankshaft.', 'Its inertia smooths out the pulses from individual power strokes, and its face is the friction surface for the clutch.', 'Crankshaft, clutch, ring gear'),
+  ringgear: I('Starting', 'Starter ring gear', 'The toothed ring around the flywheel.', 'The small starter pinion meshes with it during starting. The large tooth ratio lets a small motor turn the heavy engine.', 'Starter pinion, flywheel'),
+  clutchdisc: I('Drivetrain', 'Clutch disc', 'A friction disc splined to the gearbox input shaft.', 'Clamped between flywheel and pressure plate, it transmits engine torque. Press the pedal and the clamp releases, so the engine can spin while the car is stopped.', 'Flywheel, pressure plate, input shaft'),
+  pressureplate: I('Drivetrain', 'Pressure plate', 'A spring-loaded plate bolted to the flywheel that clamps the clutch disc.', 'It always turns with the engine; only the disc between it and the flywheel can slip.', 'Flywheel, clutch disc'),
+  bellhousing: I('Drivetrain', 'Bell housing', 'The cone-shaped casing joining engine and gearbox, enclosing flywheel and clutch.', null, 'Block, gearbox'),
+  gearcase: I('Transmission', 'Gearbox casing', 'Holds the shafts, bearings and gear oil of the manual gearbox.', null, 'Bell housing, propshaft'),
+  inputshaft: I('Transmission', 'Input shaft', 'Driven by the clutch disc. Its gear constantly drives the layshaft.', 'Constant-mesh ratio here: 24 teeth ÷ 16 teeth = 1.5:1 (illustrative).', 'Clutch disc, layshaft'),
+  layshaft: I('Transmission', 'Layshaft', 'A shaft carrying one gear for each ratio, all fixed to it.', 'It turns whenever the clutch is engaged, even in neutral, which is why every output gear keeps spinning.', 'Input shaft, output gears'),
+  gearset: I('Transmission', 'Gear pairs', 'Five pairs, always in mesh. The output gears spin freely on the output shaft until one is locked.', 'The lit gear is the one locked to the output shaft. Overall ratios: 3.6, 2.1, 1.4, 1.0, 0.8:1 (illustrative).', 'Layshaft, selector, output shaft'),
+  selector: I('Transmission', 'Selector / synchro collar', 'Slides along the output shaft to lock one free-spinning gear to it.', 'A synchroniser cone matches the speeds first, so the dog teeth can engage without grinding.', 'Gear lever, output gears'),
+  outputshaft: I('Transmission', 'Output shaft', 'Turns at engine speed ÷ selected gear ratio and drives the propshaft.', null, 'Selected gear, propshaft'),
+  propshaft: I('Drivetrain', 'Propeller shaft', 'Carries drive from the gearbox at the front to the rear axle.', 'It turns at gearbox output speed, so it is still faster than the wheels until the differential reduces it.', 'Gearbox, U-joints, differential pinion'),
+  ujoint: I('Drivetrain', 'Universal joint', 'A cross-shaped joint that lets the propshaft transmit torque at an angle as the suspension moves.', null, 'Propshaft'),
+  diffhousing: I('Drivetrain', 'Differential housing', 'Encloses the final drive and differential gears in an oil bath.', null, 'Propshaft, axles'),
+  pinion: I('Final drive', 'Drive pinion', 'The small bevel gear on the end of the propshaft.', 'It turns the drive through 90° into the crown wheel and reduces speed again by the final drive ratio (3.9:1 here).', 'Propshaft, crown wheel'),
+  crownwheel: I('Final drive', 'Crown wheel', 'The large ring gear that carries the differential.', 'Total reduction in 1st gear: 3.6 × 3.9 ≈ 14:1, so the engine turns 14 times for each wheel revolution.', 'Pinion, differential, axles'),
+  spidergears: I('Final drive', 'Differential (spider) gears', 'Let the left and right wheels turn at different speeds while both are driven.', 'In a corner the outside wheel travels further. The spider gears rotate on their own axis so one side can speed up while the other slows.', 'Crown wheel, axles'),
+  axle: I('Drivetrain', 'Half-shaft / axle', 'Carries drive from the differential to each rear wheel.', null, 'Differential, wheel hub'),
+  tyre: I('Chassis', 'Tyre', 'The only contact with the road: four patches roughly the size of a hand.', 'Road speed = wheel rpm × tyre circumference. This reference tyre is about 630 mm across.', 'Wheel, road'),
+  wheel: I('Chassis', 'Wheel', 'Carries the tyre and bolts to the hub.', null, 'Tyre, hub, brakes'),
+  brakedisc: I('Chassis', 'Brake disc', 'A rotor clamped by the caliper’s pads to slow the wheel.', 'Brakes turn kinetic energy into heat; the discs can glow above 500 °C under heavy braking.', 'Caliper, wheel hub'),
+  battery: I('Electrical', '12 V battery', 'Stores chemical energy to run the starter and electronics while the engine is off.', 'A healthy battery reads about 12.6 V at rest and stays above about 10 V while cranking.', 'Starter, ECU, alternator'),
+  starter: I('Starting', 'Starter motor', 'A powerful DC motor that spins the engine until combustion takes over.', 'It can draw 150–250 A for a few seconds, which is why the cables are so thick.', 'Battery, solenoid, ring gear'),
+  solenoid: I('Starting', 'Starter solenoid', 'An electromagnetic switch. Turning the key energises it.', 'It does two jobs at once: pushes the pinion into the ring gear and closes the heavy contacts that power the motor.', 'Ignition switch, starter'),
+  starterpinion: I('Starting', 'Starter pinion', 'The small gear that briefly meshes with the flywheel ring gear.', 'A one-way clutch lets it disengage once the engine starts, so the engine can’t over-spin the starter.', 'Ring gear, starter'),
+  ecu: I('Electronics', 'Engine control unit (ECU)', 'The engine’s computer.', 'It reads crank position, air flow, temperature and oxygen sensors, then decides exactly when to inject fuel and fire each spark plug.', 'Sensors, injectors, coils'),
+  cable: I('Electrical', 'Battery cables', 'Heavy positive (red) and earth (black) cables.', 'Thick copper keeps the voltage drop low at starter currents.', 'Battery, starter, body'),
+  harness: I('Electronics', 'Wiring harness', 'Bundled wires linking the ECU to sensors, coils and injectors.', null, 'ECU, engine'),
+};
+
+/* ---------- IGNITION → MOTION: EIGHT STAGES ---------- */
+function jumpTo(a) { let d = a - S.a; if (d > 360) d -= 720; if (d < -360) d += 720; advance(d); }
+function clearFaults() { Object.assign(S, { weakBattery:false, misfire:-1, slipFault:false, moving:false }); }
+function base(o) {
+  clearFaults();
+  Object.assign(S, { mode:'run', keyOn:true, gear:-1, clutch:1, rpm:P.rpmIdle, focus:0, playing:true, dir:1 }, o);
+  bPlay.textContent = S.playing ? '❚❚' : '▶'; bRev.textContent = '◀';
+  cylBtns.forEach(x => x.classList.toggle('on', +x.dataset.i === S.focus));
+}
+const setSpeed = v => { S.speed = v; speedSel.value = String(v); };
+const STAGES = [
+  { t:'1 · Ignition', obj:'Trace how electrical energy reaches the starter.', view:'electrical',
+    hl:['battery', 'cable', 'solenoid', 'starter', 'ecu', 'harness'],
+    body:'Before anything moves, the engine needs energy from outside itself. The <b>12 V battery</b> supplies it. Turning the key wakes the <b>ECU</b> and energises the <b>starter solenoid</b>. The solenoid is a relay: a small current through its coil closes contacts carrying 150–250 A to the starter motor.',
+    act:'Press <b>Turn key</b> and watch current flow from the battery’s positive terminal to the solenoid.',
+    ctrl:`<button id="key">🔑 Turn key</button>`, setup:() => { base({ mode:'off', keyOn:false }); },
+    bind:() => document.getElementById('key').onclick = e => { S.keyOn = true; e.target.textContent = 'Key at START: solenoid energised'; e.target.classList.add('on'); },
+    q:['Why does the starter need such thick cables?', ['It runs at very high voltage', 'It draws a very large current, so thin wire would overheat and drop voltage', 'Thick cables reduce electrical noise for the ECU'], 1,
+      'Power = V × I. At only 12 V, the starter needs hundreds of amps to produce enough power, and resistance losses grow with I².'] },
+  { t:'2 · Cranking', obj:'See how a small motor turns a heavy engine.', view:'starter',
+    hl:['starter', 'starterpinion', 'ringgear', 'flywheel', 'crankshaft'],
+    body:'The solenoid pushes the <b>starter pinion</b> forward into the flywheel’s <b>ring gear</b>. With about 10 starter turns per engine turn, the motor gets a big torque multiplication and can spin the crankshaft at roughly 200 rpm. The pistons now move, but nothing burns yet.',
+    act:'Look at the pinion meshing with the ring gear. Use the timeline to slow it down or step backwards.',
+    setup:() => { base({ mode:'crank', focus:-1 }); setSpeed(.4); },
+    q:['Why can a small starter turn the whole engine?', ['The ring gear is far larger than the pinion, multiplying torque', 'The battery voltage is boosted to 48 V', 'The pistons are disconnected during starting'], 0,
+      'Torque scales with the gear ratio: a 14 mm-radius pinion driving a 140 mm-radius ring gear multiplies torque about 10 times (minus losses).'] },
+  { t:'3 · Intake', obj:'Follow one cylinder as it breathes in.', view:'cyl1',
+    hl:['intakevalve', 'piston', 'camshaft', 'chamber'],
+    body:'Focus on <b>cylinder 1</b>. The piston moves down from top dead centre (TDC). The <b>intake cam lobe</b> has pushed the intake valve open, so the falling piston draws air and fuel in (shown blue). The intake valve opened slightly <i>before</i> TDC and stays open until about 40° <i>after</i> bottom dead centre, using the air’s momentum to fill the cylinder.',
+    act:'Scrub from 0° to 180°. Watch the intake valve lift follow the cam lobe, and notice the cam turns half as far as the crank.',
+    setup:() => { base({ playing:false }); jumpTo(0); setSpeed(.15); },
+    q:['How fast does the camshaft turn compared with the crankshaft?', ['The same speed', 'Twice as fast', 'Half as fast'], 2,
+      'A four-stroke cycle takes two crank revolutions (720°), and each valve opens once per cycle, so the cam turns once in that time: half speed.'] },
+  { t:'4 · Compression', obj:'Understand why the mixture is squeezed.', view:'cyl1',
+    hl:['piston', 'conrod', 'chamber', 'intakevalve', 'exhaustvalve'],
+    body:'Both valves are now shut. The rising piston squeezes the mixture to about <b>one tenth</b> of its volume (the <b>10:1 compression ratio</b>). Compression raises the pressure and temperature, so the burn releases more useful work. Watch the <b>con-rod</b> angle: the piston moves fastest mid-stroke and almost stops near TDC.',
+    act:'Scrub slowly from 180° to 360°. Compare the piston travel between 180° and 270° with 270° to 360°.',
+    setup:() => { base({ playing:false }); jumpTo(180); setSpeed(.15); },
+    q:['Why does a higher compression ratio usually improve efficiency?', ['It lets the expanding gas do more work per unit of fuel', 'It lets more fuel into the cylinder', 'It reduces friction on the piston rings'], 0,
+      'Thermal efficiency of the ideal Otto cycle is 1 − 1/CR^(γ−1). At 10:1 that is about 60% in theory; real engines reach roughly 30–40%.'] },
+  { t:'5 · Power', obj:'See combustion push the crankshaft round.', view:'cyl1',
+    hl:['sparkplug', 'piston', 'conrod', 'crankshaft', 'chamber'],
+    body:'About <b>10° before TDC</b>, the ECU fires the <b>spark plug</b>. The flame front takes a few milliseconds to spread, so peak pressure lands just <i>after</i> TDC, where the con-rod has leverage on the crank. The hot gas forces the piston down. This is the only stroke that makes power; the flywheel’s momentum carries the engine through the other three.',
+    act:'Scrub across 340°–400° to catch the spark, then let the power stroke run.',
+    setup:() => { base({ playing:false }); jumpTo(330); setSpeed(.15); },
+    q:['Why is the spark fired before the piston reaches TDC?', ['To reduce exhaust temperature', 'Combustion takes time, so starting early puts peak pressure just after TDC', 'To help the starter motor'], 1,
+      'If the spark came at TDC, peak pressure would arrive late, when the piston is already moving away, wasting energy. Too early, and pressure fights the rising piston (knock).'] },
+  { t:'6 · Exhaust', obj:'Clear the cylinder, and see all four cylinders together.', view:'engine',
+    hl:['exhaustvalve', 'piston', 'camshaft'],
+    body:'Near the bottom of the power stroke the <b>exhaust valve</b> opens, and the rising piston pushes out the burnt gas (grey). Near TDC the intake valve is already opening while the exhaust closes: <b>valve overlap</b>. Now choose <b>All</b>: the four cylinders fire in the order <b>1-3-4-2</b>, one every 180°, so there is always a power stroke happening.',
+    act:'Select “All” in the cylinder bar and watch the orange power strokes move 1 → 3 → 4 → 2.',
+    setup:() => { base({ playing:false }); jumpTo(540); setSpeed(.15); },
+    q:['In this inline-four, how many crank degrees separate one power stroke from the next?', ['90°', '180°', '360°'], 1,
+      '720° per cycle ÷ 4 cylinders = 180°. That is why crankpins 1 & 4 and 2 & 3 are paired 180° apart.'] },
+  { t:'7 · Transmission', obj:'See how gears trade speed for torque.', view:'gearbox',
+    hl:['clutchdisc', 'pressureplate', 'inputshaft', 'layshaft', 'gearset', 'selector', 'outputshaft'],
+    body:'The <b>clutch</b> connects the engine to the gearbox. Inside, the <b>layshaft</b> drives five pairs of gears that are <i>always</i> in mesh. Selecting a gear slides a <b>collar</b> that locks one of them to the output shaft. 1st gear (3.6:1) turns the output slowly with high torque; 5th (0.8:1) turns it faster than the engine.',
+    act:'Pick a gear and watch the output shaft speed change. Then lower the clutch slider: the engine keeps turning but drive stops.',
+    ctrl:`<div style="display:flex;gap:4px;flex-wrap:wrap" id="gears"></div>
+      <label style="display:block;margin-top:10px;font-size:12px">Clutch engagement <span id="cv">100%</span><input id="clutch" type="range" min="0" max="1" step=".01" value="1" style="width:100%"></label>`,
+    setup:() => { base({ gear:0, focus:-1 }); setSpeed(1); },
+    bind:() => {
+      const box = document.getElementById('gears');
+      ['N', 1, 2, 3, 4, 5].forEach((g, i) => { const b = document.createElement('button'); b.textContent = g;
+        b.classList.toggle('on', i - 1 === S.gear);
+        b.onclick = () => { S.gear = i - 1; [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); });
+      const c = document.getElementById('clutch'); c.oninput = () => { S.clutch = +c.value; document.getElementById('cv').textContent = Math.round(c.value * 100) + '%'; };
+    },
+    q:['Why does 1st gear give stronger acceleration than 5th?', ['It increases engine power', 'It multiplies torque by reducing output speed', 'It lets the clutch slip less'], 1,
+      'Gears don’t create power: power = torque × speed. Slowing the output by 3.6× multiplies torque by about 3.6×, minus small friction losses.'] },
+  { t:'8 · Motion', obj:'Follow torque to the tyres and the road.', view:'drivetrain',
+    hl:['propshaft', 'ujoint', 'pinion', 'crownwheel', 'spidergears', 'axle', 'tyre'],
+    body:'The <b>propshaft</b> carries drive to the rear axle. The <b>pinion</b> turns the drive through 90° into the <b>crown wheel</b> and reduces it again by the 3.9:1 final drive. The <b>differential</b> lets the left and right wheels turn at different speeds in corners. The tyres push back against the road, and that push moves the car.',
+    act:'Change gear, watch the road speed in the timeline readout, and toggle <b>Body</b> to see the layout inside the car.',
+    ctrl:`<div style="display:flex;gap:4px;flex-wrap:wrap" id="gears"></div>`,
+    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true }); setSpeed(1); },
+    bind:() => { const box = document.getElementById('gears');
+      [1, 2, 3, 4, 5].forEach((g, i) => { const b = document.createElement('button'); b.textContent = g; b.classList.toggle('on', i === S.gear);
+        b.onclick = () => { S.gear = i; [...box.children].forEach(x => x.classList.toggle('on', x === b)); }; box.appendChild(b); }); },
+    q:['At 2500 rpm in 3rd gear (1.4:1) with a 3.9:1 final drive, about how fast do the wheels turn?', ['≈ 2500 rpm', '≈ 1786 rpm', '≈ 458 rpm'], 2,
+      '2500 ÷ 1.4 ÷ 3.9 ≈ 458 rpm. With a 0.63 m tyre (≈1.98 m circumference) that is ≈ 54 km/h.'] },
+];
+
+/* ---------- FAULT LAB: deterministic teaching scenarios ---------- */
+const FAULTS = [
+  { t:'No start: slow cranking', sym:'The driver turns the key. The engine turns over very slowly, the dash lights dim, and it never fires.',
+    setup:() => { base({ mode:'crank', focus:-1 }); S.weakBattery = true; setSpeed(.4); flyTo(...VIEWS.starter); setHighlight([]); },
+    read:[['Battery at rest', '11.7 V', 1], ['Battery while cranking', '8.6 V', 1], ['Cranking speed', '60 rpm', 1], ['Fuel rail pressure', '3.5 bar (normal)'], ['Spark at plugs', 'present but weak'], ['Starter current', '140 A']],
+    inspect:['battery', 'cable', 'starter'],
+    opts:['Discharged / weak battery', 'Failed fuel pump', 'Snapped timing chain', 'Worn clutch'], ans:0,
+    why:'A healthy battery shows about 12.6 V at rest and stays above about 10 V while cranking. 11.7 V falling to 8.6 V means it can’t deliver the current, so cranking is too slow to start. Fuel pressure is normal (not the pump), and a snapped chain would make the engine spin <i>fast</i> with no compression.' },
+  { t:'Rough idle and shaking', sym:'The engine starts but shakes at idle, feels down on power and the check-engine light flashes.',
+    setup:() => { base({ focus:-1 }); S.misfire = 2; setSpeed(.4); flyTo(...VIEWS.engine); setHighlight([]); },
+    read:[['Misfire count cyl 1 / 2 / 3 / 4', '0 / 0 / 52 / 0', 1], ['Compression (all cylinders)', '12–12.5 bar (even)'], ['Cyl 3 exhaust runner temp', '140 °C (others ≈ 400 °C)', 1], ['Fuel trims', 'normal'], ['Battery', '14.2 V (charging)']],
+    inspect:['sparkplug', 'chamber'],
+    opts:['Low compression in every cylinder', 'Faulty spark plug or coil on cylinder 3', 'Slipping clutch', 'Weak battery'], ans:1,
+    why:'Only cylinder 3 is misfiring, and its exhaust is cold, so no fuel is burning there. Compression is even across all cylinders, so the mechanics are fine. Watch cylinder 3: it never gets an orange power flash. The usual fix is to swap the coil to another cylinder to see if the misfire follows it, then replace the plug or coil.' },
+  { t:'Revs rise, car barely speeds up', sym:'Under hard acceleration the rev counter climbs, but the car gains speed slowly. There is a burning smell after a hill start.',
+    setup:() => { base({ gear:2, focus:-1, rpm:P.rpmDrive, moving:true }); S.slipFault = true; setSpeed(1); flyTo(...VIEWS.gearbox); setHighlight([]); },
+    read:[['Engine speed', '2500 rpm'], ['Gear', '3rd (1.4:1)'], ['Expected road speed', '≈ 54 km/h'], ['Actual road speed', '≈ 30 km/h', 1], ['Misfires', 'none'], ['Smell', 'burnt friction material', 1]],
+    inspect:['clutchdisc', 'pressureplate', 'flywheel'],
+    opts:['Wrong final-drive ratio fitted', 'Misfiring cylinder', 'Worn, slipping clutch', 'Under-inflated tyres'], ans:2,
+    why:'Engine speed and road speed no longer match the gear ratios: the clutch disc turns slower than the flywheel. Compare the pressure plate (engine speed) with the clutch disc in the gearbox view. The friction material is worn, so the springs can’t clamp it hard enough. A wrong final drive would give a constant (not varying) mismatch with no smell.' },
+];
+
+/* ---------- PROGRESS (this browser only) ---------- */
+let prog = { xp:0, done:{} };
+try { prog = JSON.parse(localStorage.getItem('itm-progress')) || prog; } catch (e) {}
+const save = () => { try { localStorage.setItem('itm-progress', JSON.stringify(prog)); } catch (e) {} };
+const RANK = xp => xp >= 100 ? 'Junior Automotive Engineer' : xp >= 60 ? 'Mechanical Apprentice' : xp >= 20 ? 'Automotive Explorer' : 'Automotive Beginner';
+
+/* ---------- PANEL RENDERING ---------- */
+const pane = document.getElementById('pane');
+let tab = 'journey', stage = 0;
+function currentHL() { return tab === 'journey' ? STAGES[stage].hl : []; }
+function quizHTML(id, q) {
+  return `<div class="q" id="${id}"><p>${q[0]}</p>${q[1].map((o, k) => `<button data-k="${k}">${o}</button>`).join('')}<div class="fb"></div></div>`;
+}
+function bindQuiz(id, ans, why, award) {
+  const box = document.getElementById(id); let tried = false;
+  box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const ok = +b.dataset.k === ans;
+    b.classList.add(ok ? 'right' : 'wrong');
+    box.querySelector('.fb').innerHTML = (ok ? '<b style="color:var(--good)">Correct.</b> ' : '<b style="color:var(--bad)">Not quite.</b> ') + why;
+    if (ok && !tried && !prog.done[award]) { prog.done[award] = 1; prog.xp += 10; save(); xpLine(); }
+    tried = true;
+  });
+}
+function xpLine() { const el = document.getElementById('xp'); if (el) el.innerHTML = `<b>${prog.xp} XP</b> · ${RANK(prog.xp)}`; }
+function renderStage() {
+  const s = STAGES[stage];
+  pane.innerHTML = `<div id="xp"></div><div class="steps">${STAGES.map((_, i) => `<i class="${i < stage ? 'done' : i === stage ? 'cur' : ''}"></i>`).join('')}</div>
+    <h2>${s.t}</h2><div class="obj">Objective: ${s.obj}</div><div>${s.body}</div>
+    ${s.ctrl ? `<div style="margin-top:10px">${s.ctrl}</div>` : ''}<div class="act">${s.act}</div>
+    ${quizHTML('sq', s.q)}
+    <div class="nav"><button id="prev" ${stage ? '' : 'disabled'}>← Back</button><button id="next">${stage < STAGES.length - 1 ? 'Next →' : 'Restart'}</button></div>`;
+  xpLine(); s.setup(); s.bind && s.bind();
+  flyTo(...VIEWS[s.view]); setHighlight(s.hl);
+  document.getElementById('info').style.display = 'none';
+  bindQuiz('sq', s.q[2], s.q[3], 'stage' + stage);
+  document.getElementById('prev').onclick = () => { stage--; renderStage(); };
+  document.getElementById('next').onclick = () => { stage = (stage + 1) % STAGES.length; renderStage(); };
+}
+function renderLab(f) {
+  if (f === undefined) {
+    base({ focus:0 }); setHighlight([]); flyTo(...VIEWS.engine);
+    pane.innerHTML = `<div id="xp"></div><h2>Fault diagnosis lab</h2><p>Each case loads a fault into the reference engine. Read the symptoms and measurements, inspect the parts in 3D, then make your diagnosis.</p>` +
+      FAULTS.map((x, i) => `<button style="display:block;width:100%;text-align:left;margin:6px 0" data-f="${i}">${prog.done['fault' + i] ? '✓ ' : ''}Case ${i + 1}: ${x.t}</button>`).join('') +
+      `<p class="fb">Simulated teaching scenarios with illustrative readings, not data from a real vehicle.</p>`;
+    xpLine(); pane.querySelectorAll('[data-f]').forEach(b => b.onclick = () => renderLab(+b.dataset.f)); return;
+  }
+  const x = FAULTS[f]; x.setup();
+  pane.innerHTML = `<div id="xp"></div><h3>Case ${f + 1}</h3><h2>${x.t}</h2><p>${x.sym}</p>
+    <div class="read">${x.read.map(r => `<span>${r[0]}</span><span class="${r[2] ? 'warn' : ''}">${r[1]}</span>`).join('')}</div>
+    <button id="insp">🔍 Inspect suspect area</button>
+    ${quizHTML('fq', ['What is the most likely cause?', x.opts])}
+    <div class="nav"><button id="back">← All cases</button></div>`;
+  xpLine();
+  document.getElementById('insp').onclick = () => setHighlight(x.inspect);
+  bindQuiz('fq', x.ans, x.why, 'fault' + f);
+  document.getElementById('back').onclick = () => renderLab();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  tab = b.dataset.t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  tab === 'journey' ? renderStage() : renderLab();
+});
+renderStage();
+</script>
+</body>
+</html>
