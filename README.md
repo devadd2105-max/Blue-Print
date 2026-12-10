@@ -22,8 +22,9 @@ This is a **conceptual reference vehicle**, not any real manufacturer's car. Its
 | Con-rod length | 140 mm |
 | Compression ratio | 10:1 |
 | Firing order | 1-3-4-2 |
-| Valve timing | Intake 10° BTDC → 40° ABDC · Exhaust 40° BBDC → 10° ATDC |
-| Gear ratios | 3.6 / 2.1 / 1.4 / 1.0 / 0.8, final drive 3.9 |
+| Valve timing | Intake 10° BTDC → 40° ABDC · Exhaust 40° BBDC → 10° ATDC; DOHC cams at half crank speed (18:36 sprockets) |
+| Ignition | Spark 15° BTDC at idle (illustrative), firing order 1-3-4-2 |
+| Gear ratios | 3.6 / 2.1 / 1.4 / 1.0 (direct drive) / 0.8, final drive 3.9 (10:39); every pair built from tooth counts that give these ratios exactly |
 | Tyre diameter | 630 mm |
 
 The motion follows real mechanical relationships. The shapes are simplified. The fault-lab readings are teaching scenarios, not data from real vehicles.
