@@ -207,10 +207,10 @@ const cams = [];
       mat(0xb9c2cc, { m:0.8, r:0.25 }), 'camshaft', lg);
     return lg;
   });
-  const spr = mk(cylX({ r:3, h:.6 }), mat(DARK), 'timing', g); spr.position.x = blockLen / 2 + 2;
-  cams.push({ g, lobes, kind:k ? 'E' : 'I' });
+  const spr = mk(gearGeo(3, 36, .6), mat(0x6c7684), 'timing', g); spr.position.x = blockLen / 2 + 2;   // 36 teeth
+  cams.push({ g, lobes, spr, kind:k ? 'E' : 'I' });
 });
-const crankSpr = mk(cylX({ r:1.5, h:.6 }), mat(DARK), 'timing', gCrank); crankSpr.position.x = blockLen / 2 + 2;
+const crankSpr = mk(gearGeo(1.5, 18, .6), mat(0x6c7684), 'timing', gCrank);   // 18 teeth → 2:1 crankSpr.position.x = blockLen / 2 + 2;
 const chainCurve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(blockLen/2 + 2, 0, -1.8), new THREE.Vector3(blockLen/2 + 2, CAM_Y, -5.4),
   new THREE.Vector3(blockLen/2 + 2, CAM_Y + 3.2, 0), new THREE.Vector3(blockLen/2 + 2, CAM_Y, 5.4),
@@ -350,13 +350,15 @@ const EXPLODE = { head:[0,30,0], valvetrain:[0,44,0], pistons:[0,16,0], rods:[0,
   flywheel:[-8,0,0], clutch:[-16,0,0], gearbox:[-30,0,0], propshaft:[-38,0,0], electrical:[0,6,10] };
 function pose() {
   const a = S.a;
-  gCrank.rotation.x = a * DEG;
-  gFly.rotation.x = a * DEG;
+  // engine turns clockwise seen from the front (+X): negative rotation about X
+  gCrank.rotation.x = -a * DEG;
+  gFly.rotation.x = -a * DEG;
+  cams.forEach(cc => cc.spr.rotation.x = -a / 2 * DEG);   // camshafts: same direction, half speed
   const running = S.mode === 'run';
   CYL_X.forEach((x, i) => {
     const phi = (a + THROW[i]) * DEG, pp = pistonPin(phi), c = cycleOf(i);
     pistons[i].position.set(x, pp, 0);
-    const cy = P.r * Math.cos(phi), cz = P.r * Math.sin(phi);
+    const cy = P.r * Math.cos(phi), cz = -P.r * Math.sin(phi);
     rods[i].position.set(x, cy, cz); rods[i].rotation.x = Math.atan2(-cz, pp - cy);
     const crown = pp + CROWN; gas[i].position.y = crown; gas[i].scale.y = Math.max(.05, DECK - crown);
     const gm = gas[i].material; let col = 0x4fb3ff, op = 0;
@@ -376,20 +378,20 @@ function pose() {
   });
   // drivetrain
   const cA = S.ang.clutch * DEG;
-  gClutch.children.forEach(m => { if (m.userData.part !== 'bellhousing') m.rotation.x = (m.userData.part === 'pressureplate' ? a * DEG : cA); });
-  inputShaft.rotation.x = cA; cm.rotation.x = cA; layShaft.rotation.x = -cA / 1.5;
-  outGears.forEach(g => { g.rotation.x = cA / g.userData.ratio; g.material.emissive.setHex(g.userData.idx === S.gear ? 0x1b4f7a : 0); });
-  outShaft.rotation.x = S.ang.out * DEG;
+  gClutch.children.forEach(m => { if (m.userData.part !== 'bellhousing') m.rotation.x = -(m.userData.part === 'pressureplate' ? a * DEG : cA); });
+  inputShaft.rotation.x = -cA; cm.rotation.x = -cA; layShaft.rotation.x = cA / 1.5;
+  outGears.forEach(g => { g.rotation.x = -cA / g.userData.ratio; g.material.emissive.setHex(g.userData.idx === S.gear ? 0x1b4f7a : 0); });
+  outShaft.rotation.x = -S.ang.out * DEG;
   if (S.gear >= 0) { const og = outGears.find(g => g.userData.idx === S.gear);
     collar.visible = true; collar.position.x = og ? og.position.x + 1.7 : GB0 - 3.9; }
   else collar.visible = false;
-  propSpin.rotation.x = -S.ang.out * DEG; pinion.rotation.x = S.ang.out * DEG; ringG.rotation.z = -S.ang.wheel * DEG;
+  propSpin.rotation.x = -S.ang.out * DEG; pinion.rotation.x = -S.ang.out * DEG; ringG.rotation.z = -S.ang.wheel * DEG;
   wheels.forEach(w => w.spin.rotation.z = -S.ang.wheel * DEG);
   if (S.moving) grid.position.x = -mod(S.ang.wheel * DEG * 31.5, 20);
   // starter
   const engaged = S.mode === 'crank';
   starterPinion.position.set(engaged ? REAR - 2.2 : REAR + .8, STARTER.y, STARTER.z);
-  starterPinion.rotation.x = -a * DEG * 10;
+  starterPinion.rotation.x = a * DEG * 10;
   current.visible = engaged || (S.mode === 'off' && S.keyOn);
   // explode
   for (const k in EXPLODE) { const g = scene.getObjectByName(k); if (g) g.position.set(...EXPLODE[k].map(v => v * S.explode)); }
