@@ -255,10 +255,12 @@ const cm = mk(gearGeo(2.4, 16, 1.6), mat(0xb7c0ca), 'inputshaft', gGear); cm.pos
 mk(gearGeo(3.6, 24, 1.6), mat(0xb7c0ca), 'layshaft', layShaft).position.x = GB0 - 1.5;
 // 4th (1.0:1) is direct drive: the collar locks the input shaft straight to the output shaft, no gear pair.
 const outGears = P.ratios.map((ratio, i) => ({ ratio, i })).filter(g => g.ratio !== 1).map(({ ratio, i }, k) => {
-  const ro = 6 * (ratio / 1.5) / (1 + ratio / 1.5), rl = 6 - ro, x = GB0 - 9 - k * 6.2;
-  const og = mk(gearGeo(ro, Math.round(ro * 7), 1.4), mat(0xb7c0ca), 'gearset', gGear); og.position.x = x;
+  // tooth counts (output:layshaft) × constant mesh 24:16 give the exact ratio; radii follow the teeth (6 = centre distance)
+  const [no, nl] = { 0:[36, 15], 1:[28, 20], 2:[28, 30], 4:[16, 30] }[i];
+  const ro = 6 * no / (no + nl), rl = 6 - ro, x = GB0 - 9 - k * 6.2;
+  const og = mk(gearGeo(ro, no, 1.4), mat(0xb7c0ca), 'gearset', gGear); og.position.x = x; og.userData.teeth = [no, nl];
   og.userData.ratio = ratio; og.userData.idx = i;
-  mk(gearGeo(rl, Math.round(rl * 7), 1.4), mat(0xb7c0ca), 'gearset', layShaft).position.x = x;
+  mk(gearGeo(rl, nl, 1.4), mat(0xb7c0ca), 'gearset', layShaft).position.x = x;
   return og;
 });
 const collar = mk(cylX({ r:1.7, h:1.2, s:24 }), mat(0x4fb3ff, { m:0.3 }), 'selector', gGear);
@@ -537,7 +539,7 @@ const INFO = {
   bore: I('Engine', 'Cylinder bore', 'The precisely machined tube the piston slides in. This reference engine has an 80 mm bore.', 'Bore × stroke sets displacement: π/4 × 80² × 86 mm ≈ 432 cc per cylinder, ≈ 1.73 L for four.', 'Piston, rings, block'),
   head: I('Engine', 'Cylinder head', 'Seals the top of the cylinders and forms the combustion chamber roof. Holds the valves, spark plugs and camshafts.', 'Intake and exhaust ports are cast into it; the head gasket seals it to the block.', 'Valves, camshafts, spark plugs, block'),
   sump: I('Lubrication', 'Oil sump', 'The oil reservoir under the crankshaft.', 'The oil pump draws from here and pushes oil to the bearings; it drains back by gravity.', 'Crankshaft, block'),
-  crankshaft: I('Engine', 'Crankshaft', 'Converts the pistons’ up-and-down motion into rotation.', 'Each crankpin is offset 43 mm from the axis (half the 86 mm stroke). On an inline-four, pins 1 & 4 and 2 & 3 sit 180° apart, so two pistons are always rising while two fall.', 'Con-rods, flywheel, timing chain'),
+  crankshaft: I('Engine', 'Crankshaft', 'Converts the pistons’ up-and-down motion into rotation.', 'Each crankpin is offset 43 mm from the axis (half the 86 mm stroke). On an inline-four, pins 1 & 4 share one position and pins 2 & 3 sit opposite them, 180° away, so two pistons are always rising while two fall.', 'Con-rods, flywheel, timing chain'),
   piston: I('Engine', 'Piston', 'A moving plug that seals the cylinder and transmits gas force to the con-rod.', 'Its height here is calculated, not keyframed: y = r·cosθ + √(l² − r²·sin²θ), with r = 43 mm and l = 140 mm.', 'Con-rod (via gudgeon pin), rings, bore'),
   rings: I('Engine', 'Piston rings', 'Spring rings in grooves around the piston.', 'The top rings seal combustion pressure; the lower oil ring scrapes oil back down the bore.', 'Piston, bore'),
   conrod: I('Engine', 'Connecting rod', 'Links each piston to its crankpin.', 'The small end swings back and forth on the gudgeon pin; the big end rotates with the crankpin. Watch the angle change through the cycle.', 'Piston, crankshaft'),
@@ -556,7 +558,7 @@ const INFO = {
   gearcase: I('Transmission', 'Gearbox casing', 'Holds the shafts, bearings and gear oil of the manual gearbox.', null, 'Bell housing, propshaft'),
   inputshaft: I('Transmission', 'Input shaft', 'Driven by the clutch disc. Its gear constantly drives the layshaft.', 'Constant-mesh ratio here: 24 teeth ÷ 16 teeth = 1.5:1 (illustrative).', 'Clutch disc, layshaft'),
   layshaft: I('Transmission', 'Layshaft', 'A shaft carrying one gear for each ratio, all fixed to it.', 'It turns whenever the clutch is engaged, even in neutral, which is why every output gear keeps spinning.', 'Input shaft, output gears'),
-  gearset: I('Transmission', 'Gear pairs', 'Pairs for 1st, 2nd, 3rd and 5th, always in mesh. The output gears spin freely on the output shaft until one is locked to it.', 'The lit gear is the one locked to the output shaft. 4th (1.0:1) has no pair: it is direct drive, with the collar locking the input shaft straight to the output shaft. Overall ratios: 3.6, 2.1, 1.4, 1.0, 0.8:1 (illustrative).', 'Layshaft, selector, output shaft'),
+  gearset: I('Transmission', 'Gear pairs', 'Pairs for 1st, 2nd, 3rd and 5th, always in mesh. The output gears spin freely on the output shaft until one is locked to it.', 'The lit gear is the one locked to the output shaft. Tooth counts (output:layshaft) are 36:15, 28:20, 28:30 and 16:30, each multiplied by the 24:16 constant mesh, giving exactly 3.6, 2.1, 1.4 and 0.8:1. 4th (1.0:1) has no pair: it is direct drive, with the collar locking the input shaft straight to the output shaft. Ratios are illustrative of a typical 5-speed.', 'Layshaft, selector, output shaft'),
   selector: I('Transmission', 'Selector / synchro collar', 'Slides along the output shaft to lock one free-spinning gear to it.', 'A synchroniser cone matches the speeds first, so the dog teeth can engage without grinding.', 'Gear lever, output gears'),
   outputshaft: I('Transmission', 'Output shaft', 'Turns at engine speed ÷ selected gear ratio and drives the propshaft.', null, 'Selected gear, propshaft'),
   propshaft: I('Drivetrain', 'Propeller shaft', 'Carries drive from the gearbox at the front to the rear axle.', 'It turns at gearbox output speed, so it is still faster than the wheels until the differential reduces it.', 'Gearbox, U-joints, differential pinion'),
@@ -568,7 +570,7 @@ const INFO = {
   axle: I('Drivetrain', 'Half-shaft / axle', 'Carries drive from the differential to each rear wheel.', null, 'Differential, wheel hub'),
   tyre: I('Chassis', 'Tyre', 'The only contact with the road: four patches roughly the size of a hand.', 'Road speed = wheel rpm × tyre circumference. This reference tyre is about 630 mm across.', 'Wheel, road'),
   wheel: I('Chassis', 'Wheel', 'Carries the tyre and bolts to the hub.', null, 'Tyre, hub, brakes'),
-  brakedisc: I('Chassis', 'Brake disc', 'A rotor clamped by the caliper’s pads to slow the wheel.', 'Brakes turn kinetic energy into heat; the discs can glow above 500 °C under heavy braking.', 'Caliper, wheel hub'),
+  brakedisc: I('Chassis', 'Brake disc', 'A rotor clamped by the caliper’s pads to slow the wheel.', 'Brakes turn kinetic energy into heat; road-car discs can exceed 500 °C under repeated heavy braking.', 'Caliper, wheel hub'),
   battery: I('Electrical', '12 V battery', 'Stores chemical energy to run the starter and electronics while the engine is off.', 'A healthy battery reads about 12.6 V at rest and should not fall below about 9.6 V while cranking.', 'Starter, ECU, alternator'),
   starter: I('Starting', 'Starter motor', 'A powerful DC motor that spins the engine until combustion takes over.', 'A four-cylinder starter typically draws roughly 100–250 A while cranking (more for an instant at switch-on), which is why the cables are so thick.', 'Battery, solenoid, ring gear'),
   solenoid: I('Starting', 'Starter solenoid', 'An electromagnetic switch. Turning the key energises it.', 'It does two jobs at once: pushes the pinion into the ring gear and closes the heavy contacts that power the motor.', 'Ignition switch, starter'),
